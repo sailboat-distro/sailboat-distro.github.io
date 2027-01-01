@@ -13,7 +13,7 @@
   const root = document.documentElement.dataset.root || "";
   const MONTH_END = REPORT.MONTH_END;
 
-  const state = { user: null, releases: [], payouts: [], publicRelease: null, loadError: "" };
+  const state = { user: null, releases: [], payouts: [], payments: [], publicRelease: null, loadError: "" };
   let initPromise = null;
 
   function clone(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
@@ -121,6 +121,7 @@
     state.user = null;
     state.releases = [];
     state.payouts = [];
+    state.payments = [];
     state.publicRelease = null;
     return res.ok ? { ok: true } : res;
   }
@@ -296,6 +297,48 @@
     return { ok: true, payout: res.payout };
   }
 
+  /* ------------------------------- billing -------------------------------- */
+
+  // Load the signed-in user's plan and payment history.
+  async function loadBilling() {
+    const res = await api("GET", "billing");
+    if (res.ok) state.payments = Array.isArray(res.payments) ? res.payments : [];
+    return res;
+  }
+  function listPayments() {
+    return state.payments.slice().sort(function (a, b) { return String(b.createdAt || "").localeCompare(String(a.createdAt || "")); });
+  }
+  // Start checkout for a paid plan. Returns { ok, payment, url, demo }.
+  // url is set when a payment link is configured; demo is true for demo checkout.
+  async function startCheckout(plan) {
+    const res = await api("POST", "billing/checkout", { plan: plan });
+    if (res.ok && res.payment) state.payments.unshift(res.payment);
+    return res;
+  }
+  // Mark a pending payment as paid and switch the plan (demo or autoConfirm).
+  async function confirmPayment(id) {
+    const res = await api("POST", "billing/confirm", { id: id });
+    if (res.ok) {
+      if (res.user) state.user = res.user;
+      await loadBilling();
+    }
+    return res;
+  }
+  async function cancelPayment(id) {
+    const res = await api("POST", "billing/cancel", { id: id });
+    if (res.ok) await loadBilling();
+    return res;
+  }
+  // Downgrade to Free right away. Paid plans switch after a confirmed payment.
+  async function downgradeToFree() {
+    const res = await api("POST", "billing/downgrade", {});
+    if (res.ok && res.user) {
+      state.user = res.user;
+      await loadBilling();
+    }
+    return res;
+  }
+
   window.SB = {
     root: root, MONTH_END: MONTH_END, apiBase: CFG.apiBase || "", apiUrl: apiUrl,
     round2: round2, uid: uid, hash: hash, slugify: slugify, todayISO: todayISO, addDays: addDays,
@@ -306,6 +349,8 @@
     uniqueSlug: uniqueSlug, saveRelease: saveRelease, deleteRelease: deleteRelease, releaseAction: releaseAction,
     newUPC: newUPC, newISRC: newISRC, coverPresets: coverPresets, randomCover: randomCover,
     listPayouts: listPayouts, reportFor: reportFor, accountSummary: accountSummary, requestPayout: requestPayout,
+    loadBilling: loadBilling, listPayments: listPayments, startCheckout: startCheckout, confirmPayment: confirmPayment,
+    cancelPayment: cancelPayment, downgradeToFree: downgradeToFree,
     uploadFile: uploadFile, coverUrl: coverUrl, audioUrl: audioUrl, archive: archive
   };
 })();
