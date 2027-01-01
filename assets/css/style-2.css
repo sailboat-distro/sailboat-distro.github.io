@@ -266,7 +266,7 @@
   .link-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
 
-/* Status pills follow the Cyntron .status shape (pill, soft tint, dot). */
+/* Status pills (pill, soft tint, dot). */
 .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: var(--pill); letter-spacing: -.005em; white-space: nowrap; border: 0; padding: .32rem .68rem; font-size: 12px; font-weight: 550; line-height: 1.25; }
 .pill::before { content: ""; background: currentColor; border-radius: 50%; width: 6px; height: 6px; flex: none; }
 .pill--live, .pill--paid { background: var(--ok-soft); color: var(--ok-ink); }
