@@ -84,8 +84,8 @@
     "</div>" +
     '<div class="listen-foot">' +
       '<a class="brand" href="' + UI.url("") + '" aria-label="Sailboat home">' + UI.LOGO_SVG +
-        '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">By Softmap</span></span></a>' +
-      "<span>Smart link by Sailboat · A Softmap product</span>" +
+        '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">Music distribution</span></span></a>' +
+      "<span>Smart link by Sailboat</span>" +
     "</div>" +
     '<div class="notice" style="margin-top:28px"><span class="notice-tag">Demo</span><div>This is a sample smart link page. Store buttons are not connected yet; clicking one only shows a demo message.</div></div>';
 

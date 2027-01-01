@@ -1,16 +1,16 @@
 /* Sailboat — central configuration file.
  *
- * Softmap: change plan prices, limits, features, stores and demo settings HERE.
+ * Change plan prices, limits, features, stores and demo settings HERE.
  * Every page reads from this object, so one edit updates the whole site.
  */
 (function (root) {
   var CFG = {
   brand: {
     name: "Sailboat",
-    company: "Softmap",
-    label: "Cyntron Records",
-    supportEmail: "hello@sailboat.demo",
-    copyright: "© 2026 Softmap. Sailboat is a Softmap product. Cyntron Records is the Softmap label.",
+    company: "Sailboat",
+    label: "Sailboat",
+    supportEmail: "hello@sailboat-distro.github.io",
+    copyright: "© 2026 Sailboat. Music distribution for independent artists and labels.",
     demoNote: "Demo build: accounts and releases are stored in the Sailboat demo database. No real payments and no real store delivery."
   },
 
