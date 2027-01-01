@@ -139,6 +139,7 @@
     } else {
       actions = '<button type="button" class="btn btn--ink" data-act="relist">Relist release</button>';
     }
+    actions += '<button type="button" class="btn" data-act="promo">Request promo</button>';
 
     const streamsTxt = rep.totalStreams ? UI.num(rep.totalStreams) : (rep.awaiting ? "Awaiting" : "—");
     const earnTxt = rep.totalEarnings ? UI.money(rep.totalEarnings) : (rep.awaiting ? "Awaiting" : "—");
@@ -246,11 +247,68 @@
     el.textContent = String(n) + (n === 1 ? " fan" : " fans");
   }
 
+  function openPromo() {
+    const back = document.createElement("div");
+    back.className = "modal-backdrop";
+    back.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="promo-title">' +
+      '<div class="modal-kicker">Promo request</div>' +
+      '<h2 id="promo-title">Request promo for “' + UI.esc(rel.title) + '”</h2>' +
+      '<p>Tell the sailboat team what you need. They will reply by email.</p>' +
+      '<form id="promo-form" novalidate>' +
+        '<div class="field"><label class="label" for="promo-type">What do you want?</label>' +
+          '<select class="select" id="promo-type">' +
+            '<option value="playlist pitch">Playlist pitch</option>' +
+            '<option value="sped-up edit">Sped-up edit</option>' +
+            '<option value="cover artwork">Cover artwork</option>' +
+            '<option value="other">Other</option>' +
+          "</select></div>" +
+        '<div class="field"><label class="label" for="promo-budget">Budget (USD) <span class="opt">Optional</span></label>' +
+          '<input class="input" id="promo-budget" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 50"></div>' +
+        '<div class="field"><label class="label" for="promo-note">Note</label>' +
+          '<textarea class="textarea" id="promo-note" maxlength="2000" placeholder="Add details, links or a deadline."></textarea></div>' +
+        '<p class="error" id="promo-error" role="alert"></p>' +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn" data-act="cancel">Cancel</button>' +
+          '<button type="submit" class="btn btn--red" id="promo-send">Send request</button>' +
+        "</div>" +
+      "</form></div>";
+    function close() { back.remove(); document.removeEventListener("keydown", onKey); }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    back.addEventListener("click", function (e) { if (e.target === back) close(); });
+    back.querySelector('[data-act="cancel"]').addEventListener("click", close);
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(back);
+    back.querySelector("#promo-type").focus();
+    back.querySelector("#promo-form").addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const err = back.querySelector("#promo-error");
+      const sendBtn = back.querySelector("#promo-send");
+      err.textContent = "";
+      const budgetRaw = back.querySelector("#promo-budget").value.trim();
+      const budget = budgetRaw === "" ? 0 : Number(budgetRaw);
+      if (!isFinite(budget) || budget < 0) { err.textContent = "Enter a budget of 0 or more."; return; }
+      sendBtn.disabled = true;
+      const res = await SB.api("POST", "releases/" + encodeURIComponent(rel.id) + "/promo", {
+        type: back.querySelector("#promo-type").value,
+        note: back.querySelector("#promo-note").value.trim(),
+        budget: budget
+      });
+      sendBtn.disabled = false;
+      if (!res.ok) { err.textContent = res.error || "Could not send the request. Try again."; return; }
+      close();
+      UI.toast("Promo request sent. The team will email you.");
+    });
+  }
+
   function bind() {
     root.querySelectorAll("[data-act]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
         const act = btn.dataset.act;
 
+        if (act === "promo") {
+          openPromo();
+          return;
+        }
         if (act === "copy-link") {
           const ok = await UI.copy(UI.smartLink(rel));
           UI.toast(ok ? "Smart link copied." : "Copy failed. Select the link and copy it by hand.", ok ? undefined : "error");
