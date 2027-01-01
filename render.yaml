@@ -15,7 +15,7 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: CORS_ORIGINS
-        value: https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io
+        value: https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io,https://cyntron-records.github.io
       - key: SITE_URL
         value: https://sailboat.us.ci
       # Neon Object Storage (S3-compatible). Leave empty to fall back to Render's temporary disk (not for production).

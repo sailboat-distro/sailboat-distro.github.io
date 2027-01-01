@@ -25,7 +25,8 @@
       releaseLimit: plan.releaseLimit == null ? Infinity : plan.releaseLimit,
       artists: plan.artists == null ? Infinity : plan.artists,
       api: !!plan.api,
-      windowDays: plan.releaseWindowDays || 5
+      windowDays: plan.releaseWindowDays || 5,
+      leadDays: plan.releaseLeadDays == null ? 0 : Number(plan.releaseLeadDays)
     };
   }
 
@@ -54,6 +55,29 @@
     const d = new Date(value);
     if (isNaN(d.getTime())) return "";
     return d.getDate() + " " + DAY_MONTHS[d.getMonth()] + " " + d.getFullYear();
+  }
+
+  function pad2(n) { return String(n).padStart(2, "0"); }
+  function todayLocalISO() {
+    const d = new Date();
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+  function addDaysISO(days, fromISO) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(fromISO || ""));
+    const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+    d.setDate(d.getDate() + Number(days || 0));
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+  // Short day label for a YYYY-MM-DD string, read in local time (no UTC shift).
+  function fmtISODay(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return "";
+    return Number(m[3]) + " " + DAY_MONTHS[Number(m[2]) - 1] + " " + m[1];
+  }
+  // Earliest release date a plan allows when a release is submitted today.
+  function earliestReleaseDate(plan, today) {
+    const lead = plan && plan.releaseLeadDays != null ? Number(plan.releaseLeadDays) : 0;
+    return addDaysISO(lead, today || todayLocalISO());
   }
 
   function fixedLabelLine(plan, year) {
@@ -142,6 +166,26 @@
       }
     }
 
+    // 5. Release date: not in the past, and far enough ahead for the plan.
+    if (rel.releaseDate && /^\d{4}-\d{2}-\d{2}$/.test(String(rel.releaseDate))) {
+      const lead = plan.releaseLeadDays == null ? 0 : Number(plan.releaseLeadDays);
+      const today = todayLocalISO();
+      const earliest = addDaysISO(lead, today);
+      if (rel.releaseDate < today) {
+        errors.push({
+          code: "date",
+          message: "The release date cannot be in the past. Pick a date from " + fmtISODay(earliest) + " onward.",
+          earliestDate: earliest
+        });
+      } else if (rel.releaseDate < earliest) {
+        errors.push({
+          code: "date",
+          message: "The " + plan.name + " plan needs at least " + lead + " day" + (lead === 1 ? "" : "s") + " between submitting a release and its release date. The earliest release date is " + fmtISODay(earliest) + ".",
+          earliestDate: earliest
+        });
+      }
+    }
+
     return { ok: errors.length === 0, errors: errors, plan: plan };
   }
 
@@ -152,6 +196,8 @@
     planLabelName: planLabelName,
     planSummary: planSummary,
     fmtDay: fmtDay,
+    fmtISODay: fmtISODay,
+    earliestReleaseDate: earliestReleaseDate,
     fixedLabelLine: fixedLabelLine,
     requiredMissing: requiredMissing,
     checkReleaseAllowed: checkReleaseAllowed

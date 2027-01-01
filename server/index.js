@@ -25,7 +25,19 @@ const COOKIE_NAME = "sb_session";
 const MAX_BODY = 3 * 1024 * 1024; // 3 MB: enough for a 600x600 cover preview data URL
 // The static site on GitHub Pages calls this API from another origin.
 const SITE_URL = String(process.env.SITE_URL || CFG.siteUrl || "https://sailboat.us.ci").replace(/\/$/, "");
-const CORS_ORIGINS = new Set(String(process.env.CORS_ORIGINS || "https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io").split(",").map(function (o) { return o.trim(); }).filter(Boolean));
+const DEFAULT_CORS_ORIGINS = [
+  "https://sailboat.us.ci",
+  "https://www.sailboat.us.ci",
+  "https://sailboat-distro.github.io",
+  "https://www.sailboat-distro.github.io",
+  "https://cyntron-records.github.io"
+];
+// These origins are always allowed, even when CORS_ORIGINS replaces the defaults.
+const ALWAYS_CORS_ORIGINS = ["https://cyntron-records.github.io"];
+const CORS_ORIGINS = new Set(ALWAYS_CORS_ORIGINS.concat(
+  String(process.env.CORS_ORIGINS || DEFAULT_CORS_ORIGINS.join(",")).split(",")
+    .map(function (o) { return o.trim(); }).filter(Boolean)
+));
 function isCrossOrigin(req) { const o = req.headers.origin; return !!(o && CORS_ORIGINS.has(o)); }
 function applyCors(req, res) {
   res.setHeader("Vary", "Origin");

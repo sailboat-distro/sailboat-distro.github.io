@@ -48,6 +48,7 @@
    *   maxTracks          max tracks per release (null = unlimited)
    *   releaseLimit       max releases per releaseWindowDays (null = unlimited)
    *   releaseWindowDays  length of the release window in days
+   *   releaseLeadDays    minimum days between submitting a release and its release date
    *   customLabel        true = artist can use their own label name
    *   labelName          fixed label name when customLabel is false
    *   splits             royalty splits with collaborators
@@ -76,6 +77,7 @@
       maxTracks: 3,
       releaseLimit: 1,
       releaseWindowDays: 5,
+      releaseLeadDays: 10,
       customLabel: false,
       labelName: "sailboat",
       splits: false,
@@ -110,6 +112,7 @@
       maxTracks: 10,
       releaseLimit: 5,
       releaseWindowDays: 5,
+      releaseLeadDays: 10,
       customLabel: false,
       labelName: "sailboat",
       splits: false,
@@ -144,6 +147,7 @@
       maxTracks: null,
       releaseLimit: null,
       releaseWindowDays: 5,
+      releaseLeadDays: 7,
       customLabel: true,
       labelName: "",
       splits: true,
@@ -179,6 +183,7 @@
       maxTracks: null,
       releaseLimit: null,
       releaseWindowDays: 5,
+      releaseLeadDays: 7,
       customLabel: true,
       labelName: "",
       splits: true,
@@ -214,6 +219,7 @@
       maxTracks: null,
       releaseLimit: null,
       releaseWindowDays: 5,
+      releaseLeadDays: 7,
       customLabel: true,
       labelName: "",
       splits: true,
@@ -249,6 +255,7 @@
       rows: [
         { feature: "Tracks per release", free: "Up to 3", basic: "Up to 10", artist: "Unlimited", label: "Unlimited", label_plus: "Unlimited" },
         { feature: "Releases", free: "1 every 5 days", basic: "5 every 5 days", artist: "Unlimited", label: "Unlimited", label_plus: "Unlimited" },
+        { feature: "Days between submitting and release date", free: "10 or more", basic: "10 or more", artist: "7 or more", label: "7 or more", label_plus: "7 or more" },
         { feature: "Label name", free: "Fixed to “sailboat”", basic: "Fixed to “sailboat”", artist: "Your own label name", label: "Your own label name", label_plus: "Your own label name" },
         { feature: "Artists on one account", free: "Up to 10", basic: "Up to 25", artist: "Unlimited", label: "Unlimited", label_plus: "Unlimited" },
         { feature: "Stores & platforms", free: "All 150+", basic: "All 150+", artist: "All 150+", label: "All 150+", label_plus: "All 150+" }

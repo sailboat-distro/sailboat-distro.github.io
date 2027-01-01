@@ -38,7 +38,7 @@ The front end sets the API base in `assets/js/config.js`: every host (including 
 | `DATABASE_URL` | yes | Neon Postgres connection string. Use the **pooled** connection string (Neon dashboard → project → **Connect** → *Pooled connection*). |
 | `PORT` | no | Set by Render automatically. Local default `3000`. |
 | `DB_POOL_MAX` | no | Max Postgres pool connections. Default `5`. Use `1` only with single-connection test databases. |
-| `CORS_ORIGINS` | no | Comma-separated origins allowed to call the API with cookies. Default `https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io`. Cross-origin sessions use `SameSite=None; Secure`. |
+| `CORS_ORIGINS` | no | Comma-separated origins allowed to call the API with cookies. Default `https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io,https://cyntron-records.github.io`. The Cyntron Records origin `https://cyntron-records.github.io` is always allowed, even when this variable is set. Cross-origin sessions use `SameSite=None; Secure`. |
 | `SITE_URL` | no | Public site URL used in alerts and links. Default `https://sailboat.us.ci`. |
 | `NEON_STORAGE_ENDPOINT` | for storage | Neon Object Storage S3 endpoint URL (same Neon project). |
 | `NEON_STORAGE_BUCKET` | for storage | Bucket name. |
@@ -70,7 +70,7 @@ Copy `.env.example` to `.env` for local development. `.env` is ignored by git.
 
    The repo has a `package-lock.json`, a `build` script that is a no-op (exit 0) and a `start` script (`node server/index.js`). So `npm install --omit=dev`, `npm ci`, `npm run build` and `npm start` all succeed. If the Render service already exists, open **Settings → Build & Deploy** and set the build command to `npm install --omit=dev` and the start command to `npm start`.
 
-   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `CORS_ORIGINS=https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them). For email notices add `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and optionally `SMTP_PORT` (default `587`) and `MAIL_FROM` (default `hello@sailboat.us.ci`). Without them, mail is skipped and logged and requests still work.
+   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `CORS_ORIGINS=https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io,https://cyntron-records.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them). For email notices add `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and optionally `SMTP_PORT` (default `587`) and `MAIL_FROM` (default `hello@sailboat.us.ci`). Without them, mail is skipped and logged and requests still work.
 4. When Render asks for the `DATABASE_URL` environment variable, paste the Neon pooled connection string. Remove the old `SEED_DEMO` variable if it is still set.
 5. **Deploy**. When the deploy is live, open the service URL. `/api/health` should show `{"ok":true,"db":"up"}`.
 

@@ -131,7 +131,8 @@
     { key: "stores", label: "Stores", href: "#stores" },
     { key: "pricing", label: "Pricing", href: "plans/" },
     { key: "promo", label: "Promo kit", href: "promo/" },
-    { key: "calculator", label: "Split calculator", href: "tools/split-calculator/" }
+    { key: "calculator", label: "Split calculator", href: "tools/split-calculator/" },
+    { key: "docs", label: "API docs", href: "docs/api/" }
   ];
 
   function renderHeader(active) {

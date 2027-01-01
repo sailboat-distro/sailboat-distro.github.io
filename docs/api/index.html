@@ -69,7 +69,7 @@
 <pre class="code-block" id="ex-bootstrap">curl -b cookies.txt \
   https://sailboat-distro-backend-api.onrender.com/api/bootstrap</pre>
             <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-bootstrap">Copy</button></div>
-            <p class="hint" style="margin-top:10px">In a browser, send <code>credentials: "include"</code> on <code>fetch</code>. The allowed origins are <code>https://sailboat.us.ci</code> and <code>https://sailboat-distro.github.io</code> (set by <code>CORS_ORIGINS</code> on Render).</p>
+            <p class="hint" style="margin-top:10px">In a browser, send <code>credentials: "include"</code> on <code>fetch</code>. The allowed origins include <code>https://sailboat.us.ci</code>, <code>https://sailboat-distro.github.io</code> and <code>https://cyntron-records.github.io</code> (set by <code>CORS_ORIGINS</code> on Render; the Cyntron Records origin is always allowed).</p>
           </div>
         </div>
         <div class="panel" style="margin-top:18px">
@@ -215,17 +215,17 @@
         </div>
         <div class="table-wrap">
           <table class="table">
-            <thead><tr><th scope="col">Plan</th><th scope="col">Artists on one account</th><th scope="col">Tracks per release</th><th scope="col">Releases</th><th scope="col">Label name</th><th scope="col">API access</th></tr></thead>
+            <thead><tr><th scope="col">Plan</th><th scope="col">Artists on one account</th><th scope="col">Tracks per release</th><th scope="col">Releases</th><th scope="col">Days between submit and release date</th><th scope="col">Label name</th><th scope="col">API access</th></tr></thead>
             <tbody>
-              <tr><td>Free</td><td>Up to 10</td><td>Up to 3</td><td>1 every 5 days</td><td>Fixed: sailboat</td><td>No</td></tr>
-              <tr><td>Basic</td><td>Up to 25</td><td>Up to 10</td><td>5 every 5 days</td><td>Fixed: sailboat</td><td>No</td></tr>
-              <tr><td>Artist</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td><td>Your own</td><td>Yes</td></tr>
-              <tr><td>Label</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td><td>Your own</td><td>Yes</td></tr>
-              <tr><td>Label+</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td><td>Your own</td><td>Yes</td></tr>
+              <tr><td>Free</td><td>Up to 10</td><td>Up to 3</td><td>1 every 5 days</td><td>10 or more</td><td>Fixed: sailboat</td><td>No</td></tr>
+              <tr><td>Basic</td><td>Up to 25</td><td>Up to 10</td><td>5 every 5 days</td><td>10 or more</td><td>Fixed: sailboat</td><td>No</td></tr>
+              <tr><td>Artist</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td><td>7 or more</td><td>Your own</td><td>Yes</td></tr>
+              <tr><td>Label</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td><td>7 or more</td><td>Your own</td><td>Yes</td></tr>
+              <tr><td>Label+</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td><td>7 or more</td><td>Your own</td><td>Yes</td></tr>
             </tbody>
           </table>
         </div>
-        <p class="section-foot">The server checks tracks per release, release frequency, the fixed label name on Free and Basic, and royalty splits (Artist and higher). A failed check returns <code>422</code> with an <code>errors</code> list.</p>
+        <p class="section-foot">The server checks tracks per release, release frequency, the release date lead time, the fixed label name on Free and Basic, and royalty splits (Artist and higher). A failed check returns <code>422</code> with an <code>errors</code> list.</p>
       </div>
     </section>
 

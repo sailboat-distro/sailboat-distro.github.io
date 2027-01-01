@@ -34,6 +34,17 @@
         </svg>
         <span class="brand-text"><span class="brand-name">sailboat</span><span class="brand-tag">Music distribution</span></span>
       </a>
+      <nav class="nav" id="primary-nav" aria-label="Primary">
+        <a href="/#how-it-works">How it works</a>
+        <a href="/#stores">Stores</a>
+        <a href="/plans/">Pricing</a>
+        <a href="/promo/">Promo kit</a>
+        <a href="/tools/split-calculator/">Split calculator</a>
+        <a href="/docs/api/">API docs</a>
+      </nav>
+      <div class="header-actions">
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu"><span></span><span></span></button>
+      </div>
     </div>
   </header>
 
@@ -66,6 +77,14 @@
       document.getElementById("sb-home").href = b;
       document.getElementById("sb-plans").href = b + "plans/";
       document.getElementById("sb-dash").href = b + "dashboard/";
+      var hdr = document.querySelector(".site-header");
+      var tog = hdr && hdr.querySelector(".nav-toggle");
+      if (tog) tog.addEventListener("click", function () {
+        var open = !hdr.classList.contains("is-open");
+        hdr.classList.toggle("is-open", open);
+        tog.setAttribute("aria-expanded", open ? "true" : "false");
+        tog.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+      });
     })();
   </script>
 </body>

@@ -140,8 +140,9 @@
       return "<span" + (i === 0 ? ' class="pc-lead"' : "") + ">" + UI.esc(t) + "</span>";
     }).join("");
 
-    $("f-date").min = SB.todayISO();
-    $("date-hint").textContent = "Pick any date from today onward. A later date gives stores and playlists more time.";
+    const minDate = SB.earliestReleaseDate(plan);
+    $("f-date").min = minDate;
+    $("date-hint").textContent = "Pick a date from " + UI.fmtDate(minDate) + " onward. The " + plan.name + " plan needs at least " + limits.leadDays + " days between submitting a release and its release date.";
 
     // Label line: Free and Basic always use the fixed "Sailboat" label name.
     if (!plan.customLabel) {
@@ -435,9 +436,13 @@
     if (s === 2) {
       collect();
       if (!draft.releaseDate) { setErr("e-date", "Pick a release date."); return fail("date"); }
-      const min = SB.todayISO();
-      if (draft.releaseDate < min) {
-        setErr("e-date", "Pick a date from today onward.");
+      const earliest = SB.earliestReleaseDate(plan);
+      if (draft.releaseDate < SB.todayISO()) {
+        setErr("e-date", "The release date cannot be in the past. Pick a date from " + UI.fmtDate(earliest) + " onward.");
+        return fail("date");
+      }
+      if (draft.releaseDate < earliest) {
+        setErr("e-date", "The " + plan.name + " plan needs at least " + limits.leadDays + " days between submitting a release and its release date. Pick " + UI.fmtDate(earliest) + " or later.");
         return fail("date");
       }
       if (!draft.labelLine) { setErr("e-label", "Add a label line. Example: ℗ " + new Date().getFullYear() + " " + SB.planLabelName(plan, draft.artist || "Artist")); return fail("label"); }
@@ -964,6 +969,7 @@
       if (!check.ok) {
         const err = check.errors[0];
         if (err.code === "tracks") { if (step !== 0) goTo(0); setErr("e-tracks", err.message); }
+        else if (err.code === "date") { if (step !== 2) goTo(2); setErr("e-date", err.message); }
         else if (err.code === "label") { if (step !== 2) goTo(2); setErr("e-label", err.message); }
         else if (err.code === "splits") { if (step !== 4) goTo(4); setErr("e-splits", err.message); }
         showStepError(step, check.errors.map(function (e) { return e.message; }).join(" "));
@@ -991,6 +997,7 @@
         const first = res.errors && res.errors[0];
         const msg = res.error || "Could not submit the release. Try again.";
         if (first && first.code === "tracks") { if (step !== 0) goTo(0); setErr("e-tracks", first.message); }
+        else if (first && first.code === "date") { if (step !== 2) goTo(2); setErr("e-date", msg); }
         else if (first && first.code === "splits") { if (step !== 4) goTo(4); setErr("e-splits", first.message); }
         else { if (step !== 2) goTo(2); setErr("e-label", msg); }
         showStepError(step, msg);

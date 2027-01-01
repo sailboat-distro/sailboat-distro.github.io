@@ -152,6 +152,7 @@
   function planLimits(plan) { return RULES.planLimits(plan); }
   function planLabelName(plan, artist) { return RULES.planLabelName(plan, artist); }
   function planSummary(plan) { return RULES.planSummary(plan); }
+  function earliestReleaseDate(plan, today) { return RULES.earliestReleaseDate(plan, today); }
   function checkReleaseAllowed(user, rel) { return RULES.checkReleaseAllowed(CFG, user, rel, allReleases()); }
 
   /* ------------------------------ releases -------------------------------- */
@@ -354,7 +355,7 @@
     round2: round2, uid: uid, hash: hash, slugify: slugify, todayISO: todayISO, addDays: addDays,
     init: init, refresh: refresh, api: api, loadError: function () { return state.loadError; },
     currentUser: currentUser, login: login, signup: signup, logout: logout, updateUser: updateUser, requireAuth: requireAuth,
-    planFor: planFor, planLimits: planLimits, planLabelName: planLabelName, planSummary: planSummary, checkReleaseAllowed: checkReleaseAllowed,
+    planFor: planFor, planLimits: planLimits, planLabelName: planLabelName, planSummary: planSummary, earliestReleaseDate: earliestReleaseDate, checkReleaseAllowed: checkReleaseAllowed,
     allReleases: allReleases, listReleases: listReleases, getRelease: getRelease, findBySlug: findBySlug, loadPublicRelease: loadPublicRelease,
     uniqueSlug: uniqueSlug, saveRelease: saveRelease, deleteRelease: deleteRelease, releaseAction: releaseAction,
     newUPC: newUPC, newISRC: newISRC, coverPresets: coverPresets, randomCover: randomCover,
