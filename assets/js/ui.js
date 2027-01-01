@@ -231,9 +231,12 @@
   function renderFooter() {
     const host = document.getElementById("site-footer");
     if (!host) return;
+    const me = SB.currentUser ? SB.currentUser() : null;
+    const dashLinks = [["Overview", "dashboard/"], ["Releases", "dashboard/releases/"], ["New release", "dashboard/new/"], ["Royalties", "dashboard/royalties/"], ["Payouts", "dashboard/payouts/"], ["Smart links", "dashboard/links/"], ["Profile", "dashboard/profile/"]];
+    if (me && me.isStaff) dashLinks.push(["Admin", "admin/"]);
     const cols = [
       { title: "Sailboat", links: [["How it works", "#how-it-works"], ["Stores", "#stores"], ["Plans & pricing", "plans/"], ["Create account", "signup/"], ["Log in", "login/"]] },
-      { title: "Dashboard", links: [["Overview", "dashboard/"], ["Releases", "dashboard/releases/"], ["New release", "dashboard/new/"], ["Royalties", "dashboard/royalties/"], ["Payouts", "dashboard/payouts/"], ["Smart links", "dashboard/links/"], ["Profile", "dashboard/profile/"]] },
+      { title: "Dashboard", links: dashLinks },
       { title: "Tools", links: [["Split calculator", "tools/split-calculator/"], ["Promo kit", "promo/"], ["API docs", "docs/api/"], ["Sample smart link", "listen/?r=mara-vell-night-ferry"]] },
       { title: "Legal", links: [["Terms of service", "terms/"], ["Privacy policy", "privacy/"]] }
     ];
