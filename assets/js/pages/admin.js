@@ -1,0 +1,134 @@
+/* Sailboat — admin: all releases */
+(async function () {
+  "use strict";
+  const CFG = window.SAILBOAT;
+  const A = window.SBAdmin;
+  const user = await A.start("releases", "admin-root");
+  if (!user) return;
+
+  const root = document.getElementById("admin-root");
+  const main = document.getElementById("main");
+  const state = { releases: [], q: "", status: "", plan: "", sort: "newest" };
+
+  function countsByStatus() {
+    const counts = {};
+    A.STATUSES.forEach(function (s) { counts[s] = 0; });
+    state.releases.forEach(function (r) { if (counts[r.status] != null) counts[r.status] += 1; });
+    return counts;
+  }
+
+  function filtered() {
+    const q = state.q.trim().toLowerCase();
+    const list = state.releases.filter(function (r) {
+      if (state.status && r.status !== state.status) return false;
+      if (state.plan && r.plan !== state.plan) return false;
+      if (q) {
+        const hay = [r.title, r.artist, r.accountName, r.accountEmail].join(" ").toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+    return list.slice().sort(function (a, b) {
+      const da = new Date(a.createdAt || 0).getTime();
+      const db = new Date(b.createdAt || 0).getTime();
+      return state.sort === "oldest" ? da - db : db - da;
+    });
+  }
+
+  function countsHtml() {
+    const counts = countsByStatus();
+    return A.STATUSES.map(function (s) {
+      const on = state.status === s;
+      return '<button type="button" class="admin-count' + (on ? " is-active" : "") + '" data-count-status="' + s + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+        '<span class="count-label">' + UI.esc(A.STATUS_LABELS[s]) + '</span><span class="count-value">' + counts[s] + "</span></button>";
+    }).join("");
+  }
+
+  function tableHtml() {
+    const list = filtered();
+    if (!list.length) {
+      return '<div class="empty"><div class="eyebrow">No matching releases</div><h3>Nothing to show.</h3><p>Change the search or the filters to see more releases.</p></div>';
+    }
+    return '<div class="table-wrap"><table class="table admin-table">' +
+      "<thead><tr><th>Account</th><th>Artist</th><th>Release</th><th>Format</th><th>Tracks</th><th>Label</th><th>Release date</th><th>Plan</th><th>Status</th></tr></thead><tbody>" +
+      list.map(function (r) {
+        const href = UI.url("admin/release/") + "?id=" + encodeURIComponent(r.id);
+        return '<tr data-href="' + UI.esc(href) + '">' +
+          '<td><span class="cell-main">' + UI.esc(r.accountName || "—") + '</span><span class="cell-sub">' + UI.esc(r.accountEmail || "") + "</span></td>" +
+          "<td>" + UI.esc(r.artist || "—") + "</td>" +
+          '<td><a class="rel-link" href="' + UI.esc(href) + '">' + UI.esc(r.title || "Untitled") + "</a></td>" +
+          "<td>" + UI.esc(r.format || "—") + "</td>" +
+          "<td>" + UI.esc(String(r.trackCount)) + "</td>" +
+          '<td class="wrap">' + UI.esc(r.labelName || "—") + "</td>" +
+          "<td>" + (r.releaseDate ? UI.fmtDate(r.releaseDate) : "—") + "</td>" +
+          "<td>" + UI.esc(A.planName(r.plan)) + "</td>" +
+          "<td>" + A.statusPill(r.status) + "</td>" +
+        "</tr>";
+      }).join("") +
+      "</tbody></table></div>";
+  }
+
+  function buildShell() {
+    const statusOpts = A.STATUSES.map(function (s) { return '<option value="' + s + '">' + UI.esc(A.STATUS_LABELS[s]) + "</option>"; }).join("");
+    const planOpts = (CFG.plans || []).map(function (p) { return '<option value="' + UI.esc(p.id) + '">' + UI.esc(p.name) + "</option>"; }).join("");
+    root.innerHTML =
+      '<div class="page-head">' +
+        '<div><div class="eyebrow">Admin</div><h1>Releases</h1>' +
+        '<p class="page-sub">Every release from every account, newest first. Status changes here are stored in the sailboat database and do not contact any store.</p></div>' +
+        '<div class="page-actions"><a class="btn" href="' + UI.url("admin/accounts/") + '">View accounts</a></div>' +
+      "</div>" +
+      '<div class="admin-counts" id="admin-counts" role="group" aria-label="Releases by status"></div>' +
+      '<div class="panel" style="margin-bottom:20px">' +
+        '<div class="admin-filters">' +
+          '<label class="field"><span>Search title or artist</span><input class="input" id="admin-q" type="search" placeholder="e.g. night ferry or mara vell" autocomplete="off"></label>' +
+          '<label class="field"><span>Status</span><select class="select" id="admin-status"><option value="">All statuses</option>' + statusOpts + "</select></label>" +
+          '<label class="field"><span>Plan</span><select class="select" id="admin-plan"><option value="">All plans</option>' + planOpts + "</select></label>" +
+          '<label class="field"><span>Sort by date</span><select class="select" id="admin-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>' +
+        "</div>" +
+      "</div>" +
+      '<div id="admin-list"></div>';
+
+    root.querySelector("#admin-q").addEventListener("input", function (e) { state.q = e.target.value; renderList(); });
+    root.querySelector("#admin-status").addEventListener("change", function (e) { state.status = e.target.value; renderList(); });
+    root.querySelector("#admin-plan").addEventListener("change", function (e) { state.plan = e.target.value; renderList(); });
+    root.querySelector("#admin-sort").addEventListener("change", function (e) { state.sort = e.target.value; renderList(); });
+  }
+
+  function renderList() {
+    const countsHost = root.querySelector("#admin-counts");
+    if (countsHost) {
+      countsHost.innerHTML = countsHtml();
+      countsHost.querySelectorAll("[data-count-status]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const s = btn.dataset.countStatus;
+          state.status = state.status === s ? "" : s;
+          renderList();
+        });
+      });
+    }
+    const listHost = root.querySelector("#admin-list");
+    if (listHost) {
+      listHost.innerHTML = tableHtml();
+      listHost.querySelectorAll("tr[data-href]").forEach(function (tr) {
+        tr.addEventListener("click", function (e) {
+          if (e.target.closest("a")) return;
+          location.href = tr.dataset.href;
+        });
+      });
+    }
+    const st = root.querySelector("#admin-status"); if (st) st.value = state.status;
+    const pl = root.querySelector("#admin-plan"); if (pl) pl.value = state.plan;
+    const so = root.querySelector("#admin-sort"); if (so) so.value = state.sort;
+  }
+
+  main.hidden = false;
+  buildShell();
+  const res = await SB.api("GET", "admin/releases");
+  if (!res.ok) {
+    if (res.status === 403) { A.denied("admin-root"); return; }
+    root.innerHTML = '<div class="empty"><div class="eyebrow">Could not load releases</div><h3>Something went wrong.</h3><p>' + UI.esc(res.error || "Try again in a moment.") + "</p></div>";
+    return;
+  }
+  state.releases = Array.isArray(res.releases) ? res.releases : [];
+  renderList();
+})();
