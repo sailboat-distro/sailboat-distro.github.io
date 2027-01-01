@@ -62,6 +62,7 @@ CREATE INDEX IF NOT EXISTS payments_user_idx ON payments(user_id, created_at DES
 
 -- Staff flag for the admin area. Safe to run on existing databases.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS is_staff boolean NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS payout_details text NOT NULL DEFAULT '';
 
 -- Admin-only data for releases: distribution status override and internal notes.
 CREATE TABLE IF NOT EXISTS release_admin (
@@ -96,3 +97,28 @@ CREATE TABLE IF NOT EXISTS admin_history (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS admin_history_release_idx ON admin_history(release_id, created_at DESC);
+
+-- Monthly artist earnings per release, entered by staff.
+CREATE TABLE IF NOT EXISTS release_earnings (
+  release_id text NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  month text NOT NULL,
+  amount numeric(12, 2) NOT NULL DEFAULT 0 CHECK (amount >= 0),
+  updated_by text NOT NULL DEFAULT '',
+  updated_by_email text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (release_id, month)
+);
+
+-- Smart link pre-saves (one row per email and release).
+CREATE TABLE IF NOT EXISTS presaves (
+  id text PRIMARY KEY,
+  release_id text NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  email text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (release_id, email)
+);
+CREATE INDEX IF NOT EXISTS presaves_release_idx ON presaves(release_id);
+
+-- Link a history row to a payout request when it is not about a release.
+ALTER TABLE admin_history ADD COLUMN IF NOT EXISTS payout_id text;
+CREATE INDEX IF NOT EXISTS admin_history_payout_idx ON admin_history(payout_id, created_at DESC);
