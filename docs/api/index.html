@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <title>API Docs — sailboat</title>
+  <meta name="description" content="sailboat API documentation: base URL, login, endpoints for releases, billing, payouts and plan limits. API access is included on Artist, Label and Label+.">
+  <link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header id="site-header"></header>
+
+  <main id="main">
+    <section class="section section--flush" style="padding:56px 0 40px">
+      <div class="container">
+        <div class="section-head" style="margin-bottom:30px">
+          <div class="eyebrow">Developers</div>
+          <h1 style="font-size:clamp(40px,5.6vw,74px);letter-spacing:-.05em;line-height:.95;margin:18px 0">sailboat API</h1>
+          <p>Use the same JSON API that powers the sailboat dashboard. Read your account, create releases, check plan limits, manage billing and request payouts.</p>
+        </div>
+        <div class="notice">
+          <span class="notice-tag">Demo</span>
+          <div><strong>Demo API.</strong> The live API runs on Render at <code>https://sailboat-distro-backend-api.onrender.com</code>. All data is demo data. There are no API keys yet: the API uses the same login cookie as the site. API access is a plan feature on Artist, Label and Label+.</div>
+        </div>
+
+        <div class="dash-cols dash-cols--even" style="margin-top:22px">
+          <div class="panel">
+            <div class="panel-head"><h2 class="panel-title">Base URL</h2><span class="mono-label">JSON</span></div>
+            <div class="side-stat"><span>Live API</span><strong><code>https://sailboat-distro-backend-api.onrender.com</code></strong></div>
+            <div class="side-stat"><span>Local dev</span><strong><code>http://localhost:3000</code></strong></div>
+            <div class="side-stat"><span>Format</span><strong><code>application/json</code></strong></div>
+            <p class="hint" style="margin-top:10px">Every route starts with <code>/api/</code>. Send <code>Content-Type: application/json</code> on requests with a body.</p>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h2 class="panel-title">Plan access</h2><span class="mono-label">Plans</span></div>
+            <div class="side-stat"><span>Artist · $5 / mo</span><strong>API access</strong></div>
+            <div class="side-stat"><span>Label · $10 / mo</span><strong>API access</strong></div>
+            <div class="side-stat"><span>Label+ · $20 / mo</span><strong>API access</strong></div>
+            <div class="side-stat"><span>Free · Basic</span><strong>No API access</strong></div>
+            <p class="hint" style="margin-top:10px">API access is included on the three highest plans: Artist, Label and Label+. In this demo the endpoints below are open to any signed-in account; plan checks are listed in <a class="link" href="#plans">Plan limits</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--flush" style="padding:12px 0 40px" id="auth">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Authentication</div>
+          <h2>Log in and keep the cookie.</h2>
+          <p>The API uses a session cookie named <code>sb_session</code>. It is <code>HttpOnly</code>, <code>SameSite=None; Secure</code> on cross-origin calls, and lasts 30 days.</p>
+        </div>
+        <div class="promo-grid">
+          <div>
+            <div class="panel-head"><h2 class="panel-title">1. Log in</h2></div>
+<pre class="code-block" id="ex-login">curl -i -c cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{"email":"demo@sailboat.example","password":"demo1234"}' \
+  https://sailboat-distro-backend-api.onrender.com/api/auth/login</pre>
+            <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-login">Copy</button></div>
+          </div>
+          <div>
+            <div class="panel-head"><h2 class="panel-title">2. Call the API</h2></div>
+<pre class="code-block" id="ex-bootstrap">curl -b cookies.txt \
+  https://sailboat-distro-backend-api.onrender.com/api/bootstrap</pre>
+            <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-bootstrap">Copy</button></div>
+            <p class="hint" style="margin-top:10px">In a browser, send <code>credentials: "include"</code> on <code>fetch</code>. The allowed origin is <code>https://sailboat-distro.github.io</code> (set by <code>CORS_ORIGINS</code> on Render).</p>
+          </div>
+        </div>
+        <div class="panel" style="margin-top:18px">
+          <div class="panel-head"><h2 class="panel-title">Errors</h2><span class="mono-label">HTTP</span></div>
+          <p class="subtle" style="margin-bottom:12px">Errors return a JSON body with an <code>error</code> text. Some release checks also return an <code>errors</code> list.</p>
+          <div class="side-stat"><span>200 / 201</span><strong>OK · created</strong></div>
+          <div class="side-stat"><span>400 / 422</span><strong>Bad input or plan limit</strong></div>
+          <div class="side-stat"><span>401 / 403</span><strong>Logged out or expired link</strong></div>
+          <div class="side-stat"><span>404 / 409</span><strong>Not found or wrong state</strong></div>
+          <p class="hint" style="margin-top:10px"><code>{ "error": "You are logged out." }</code></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--flush" style="padding:12px 0 40px" id="endpoints">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Reference</div>
+          <h2>Endpoints</h2>
+          <p>All routes below need the session cookie unless marked public.</p>
+        </div>
+
+        <h3 style="margin:0 0 12px;font-size:1.15rem">Health and auth</h3>
+        <div class="table-wrap" style="margin-bottom:24px">
+          <table class="table">
+            <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET</code></td><td><code>/api/health</code></td><td>Check the API and database. Public. Returns <code>{ ok, db, time }</code>.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/auth/signup</code></td><td>Create an account. Body: <code>name</code>, <code>email</code>, <code>password</code> (8+ chars), optional <code>plan</code>, <code>country</code>. Sets the cookie.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/auth/login</code></td><td>Log in. Body: <code>email</code>, <code>password</code>. Sets the cookie.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/auth/logout</code></td><td>End the session and clear the cookie.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin:0 0 12px;font-size:1.15rem">Account</h3>
+        <div class="table-wrap" style="margin-bottom:24px">
+          <table class="table">
+            <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET</code></td><td><code>/api/bootstrap</code></td><td>Session user, all releases and payouts. Use this to load the dashboard state.</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/health</code> <code>GET</code> <code>/api/bootstrap</code></td><td>See Health and auth and Account above.</td></tr>
+              <tr><td><code>PATCH</code></td><td><code>/api/profile</code></td><td>Update the account. Body can include <code>name</code>, <code>legalName</code>, <code>email</code>, <code>country</code>, <code>payoutMethod</code>, <code>payoutEmail</code>, <code>bio</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin:0 0 12px;font-size:1.15rem">Releases</h3>
+        <div class="table-wrap" style="margin-bottom:24px">
+          <table class="table">
+            <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>POST</code></td><td><code>/api/releases</code></td><td>Create or update a draft, or submit it for review with <code>status: "in_review"</code>. Plan rules and required fields are checked here.</td></tr>
+              <tr><td><code>DELETE</code></td><td><code>/api/releases/:id</code></td><td>Delete a draft. Only drafts can be deleted.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/releases/:id/action</code></td><td>Change release state. Body: <code>{ "action": "approve" | "takedown" | "relist" }</code> (demo review flow).</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/releases/:id/audio</code></td><td>Short-lived link or stream for your stored master audio.</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/public/release?slug=...</code></td><td>Public release data for a smart link page. Drafts return <code>null</code>.</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/files/cover?key=...</code></td><td>Cover image stored in object storage. Public with a key.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin:0 0 12px;font-size:1.15rem">Billing</h3>
+        <div class="table-wrap" style="margin-bottom:24px">
+          <table class="table">
+            <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET</code></td><td><code>/api/billing</code></td><td>Current plan, payment history, payment links and <code>autoConfirm</code>.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/billing/checkout</code></td><td>Start checkout for a paid plan. Body: <code>{ "plan": "basic" | "artist" | "label" | "label_plus" }</code>. Returns a payment and <code>url</code> (empty in demo checkout).</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/billing/confirm</code></td><td>Mark a pending payment as paid and switch the plan. Body: <code>{ "id": "pay_..." }</code>. Allowed in demo or when <code>payments.autoConfirm</code> is true.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/billing/cancel</code></td><td>Cancel a pending payment. Body: <code>{ "id": "pay_..." }</code>.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/billing/downgrade</code></td><td>Switch to the Free plan now. Pending payments are canceled.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/payouts</code></td><td>Request a payout. Body: <code>{ "amount": 25, "method": "PayPal" }</code>. Minimum is <code>minPayout</code> in config ($10).</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin:0 0 12px;font-size:1.15rem">Uploads and archive</h3>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>POST</code></td><td><code>/api/uploads/init</code></td><td>Start an upload. Body: <code>kind</code> (<code>audio</code> or <code>cover</code>), <code>filename</code>, <code>contentType</code>, <code>size</code>. Returns <code>uploadUrl</code>, <code>method</code> and <code>headers</code>.</td></tr>
+              <tr><td><code>PUT</code></td><td><code>uploadUrl</code></td><td>Send the file bytes to the returned URL. Local disk mode uses <code>/api/uploads/put?token=...</code>; S3 mode uses a presigned URL.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/uploads/complete</code></td><td>Finish the upload. Body: <code>key</code>, <code>kind</code>, <code>filename</code>. WAV audio is converted to FLAC.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/archive</code></td><td>Run a storage archive pass for your old or taken-down releases.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--flush" style="padding:12px 0 40px" id="examples">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Examples</div>
+          <h2>Create a release and start a plan change.</h2>
+        </div>
+        <div class="promo-grid">
+          <div>
+            <div class="panel-head"><h2 class="panel-title">Save a draft</h2></div>
+<pre class="code-block" id="ex-release">curl -b cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{
+    "artist": "Demo Artist",
+    "title": "Night Ferry",
+    "genre": "Indie Pop",
+    "releaseDate": "2027-06-01",
+    "stores": ["Spotify", "Apple Music", "YouTube Music"],
+    "tracks": ["Night Ferry"],
+    "labelLine": "℗ 2027 sailboat",
+    "copyrightLine": "© 2027 Demo Artist. All rights reserved.",
+    "splits": [{ "name": "Demo Artist", "role": "Primary artist", "percent": 100 }]
+  }' \
+  https://sailboat-distro-backend-api.onrender.com/api/releases</pre>
+            <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-release">Copy</button></div>
+          </div>
+          <div>
+            <div class="panel-head"><h2 class="panel-title">Start checkout</h2></div>
+<pre class="code-block" id="ex-billing">curl -b cookies.txt \
+  -H "Content-Type: application/json" \
+  -d '{"plan":"artist"}' \
+  https://sailboat-distro-backend-api.onrender.com/api/billing/checkout
+
+# Demo response
+# { "payment": { "id": "pay_...", "plan": "artist",
+#     "amount": 5, "status": "pending", "provider": "demo" },
+#   "url": "", "demo": true }</pre>
+            <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-billing">Copy</button></div>
+            <p class="hint" style="margin-top:10px">When <code>payments.links</code> has a link for the plan, <code>url</code> is that link and the buyer pays there. Then call <code>/api/billing/confirm</code> with the payment <code>id</code> (demo or <code>autoConfirm</code>).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section--flush" style="padding:12px 0 56px" id="plans">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Limits</div>
+          <h2>Plan limits</h2>
+          <p>These values come from <code>assets/js/config.js</code> and are checked by the API when you submit a release.</p>
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Plan</th><th scope="col">Artists on one account</th><th scope="col">Tracks per release</th><th scope="col">Releases</th><th scope="col">Label name</th><th scope="col">API access</th></tr></thead>
+            <tbody>
+              <tr><td>Free</td><td>Up to 10</td><td>Up to 3</td><td>1 every 5 days</td><td>Fixed: sailboat</td><td>No</td></tr>
+              <tr><td>Basic</td><td>Up to 25</td><td>Up to 10</td><td>5 every 5 days</td><td>Fixed: sailboat</td><td>No</td></tr>
+              <tr><td>Artist</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td><td>Your own</td><td>Yes</td></tr>
+              <tr><td>Label</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td><td>Your own</td><td>Yes</td></tr>
+              <tr><td>Label+</td><td>Unlimited</td><td>Unlimited</td><td>Unlimited</td><td>Your own</td><td>Yes</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="section-foot">The server checks tracks per release, release frequency, the fixed label name on Free and Basic, and royalty splits (Artist and higher). A failed check returns <code>422</code> with an <code>errors</code> list.</p>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="container">
+        <h2>Need API access?</h2>
+        <p>Artist, Label and Label+ include API access. Start on Artist to build with the API, or upgrade from the profile page.</p>
+        <div class="cta-actions">
+          <a class="btn btn--paper btn--lg" href="../../signup/?plan=artist">Choose Artist</a>
+          <a class="btn btn--ghost-light btn--lg" href="../../plans/">Compare plans</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <div id="toast-wrap" class="toast-wrap" aria-live="polite"></div>
+
+  <script src="../../assets/js/config.js"></script>
+  <script src="../../assets/js/plan-rules.js"></script>
+  <script src="../../assets/js/report.js"></script>
+  <script src="../../assets/js/store.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/pages/docs.js"></script>
+</body>
+</html>

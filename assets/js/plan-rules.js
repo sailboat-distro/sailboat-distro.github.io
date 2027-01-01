@@ -23,6 +23,8 @@
     return {
       maxTracks: plan.maxTracks == null ? Infinity : plan.maxTracks,
       releaseLimit: plan.releaseLimit == null ? Infinity : plan.releaseLimit,
+      artists: plan.artists == null ? Infinity : plan.artists,
+      api: !!plan.api,
       windowDays: plan.releaseWindowDays || 5
     };
   }
