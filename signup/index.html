@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-root="../">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <title>Create Account — Sailboat</title>
+  <meta name="description" content="Create a free Sailboat artist account and start releasing music. Demo sign-up: your account is saved in the Sailboat demo database.">
+  <link rel="icon" href="../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header id="site-header"></header>
+
+  <main id="main">
+    <div class="container">
+      <div class="auth-layout">
+        <section class="auth-panel">
+          <div class="eyebrow">Create account</div>
+          <h1>Start your Sailboat account.</h1>
+          <p class="lede">Start on Free for $0, or pick a paid plan. Five plans, from $0 to $20 a month. It takes less than a minute.</p>
+          <div id="auth-notice"></div>
+          <form id="signup-form" novalidate>
+            <div class="field">
+              <label class="label" for="su-name">Artist or label name</label>
+              <input class="input" id="su-name" name="name" autocomplete="organization" placeholder="e.g. Mara Vell" required>
+            </div>
+            <div class="field">
+              <label class="label" for="su-email">Email</label>
+              <input class="input" id="su-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label class="label" for="su-pass">Password <span class="opt">8+ characters</span></label>
+                <input class="input" id="su-pass" name="password" type="password" autocomplete="new-password" placeholder="Choose a password" required>
+              </div>
+              <div class="field">
+                <label class="label" for="su-country">Country</label>
+                <select class="select" id="su-country" name="country"></select>
+              </div>
+            </div>
+            <div class="field">
+              <span class="label">Plan</span>
+              <div class="choice-grid" id="plan-choice" role="radiogroup" aria-label="Plan"></div>
+            </div>
+            <p class="error" id="form-error" role="alert"></p>
+            <button class="btn btn--red btn--lg btn--block" type="submit">Create account</button>
+            <p class="hint">By creating an account you agree to the <a class="link" href="../terms/">terms of service</a> and the <a class="link" href="../privacy/">privacy policy</a>. Demo only: do not use a real password.</p>
+          </form>
+          <p class="auth-alt">Already have an account? <a class="link" href="../login/">Log in</a></p>
+        </section>
+
+        <aside class="auth-aside">
+          <div class="eyebrow">What you get</div>
+          <h2>Your account comes with:</h2>
+          <ul class="aside-list">
+            <li>A dashboard with releases, royalties and payouts</li>
+            <li>A six-step release flow with UPC &amp; ISRC codes</li>
+            <li>A pre-save smart link for every release</li>
+            <li>Royalty splits with collaborators on Artist and higher</li>
+            <li>The split calculator and promo kit</li>
+          </ul>
+          <div class="demo-box">
+            <span class="mono-label">Demo sign-up</span>
+            <p>This account is saved in the Sailboat demo database, a shared demo space, and no plan is billed. The plan you pick sets your royalty share and release limits right away. Just here to look around? <a class="link" href="../login/">Use the demo artist account</a> to see a filled dashboard.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <div id="toast-wrap" class="toast-wrap" aria-live="polite"></div>
+
+  <script src="../assets/js/config.js"></script>
+  <script src="../assets/js/plan-rules.js"></script>
+  <script src="../assets/js/report.js"></script>
+  <script src="../assets/js/store.js"></script>
+  <script src="../assets/js/ui.js"></script>
+  <script src="../assets/js/pages/auth.js"></script>
+</body>
+</html>
