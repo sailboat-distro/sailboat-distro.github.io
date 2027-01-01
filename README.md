@@ -15,13 +15,18 @@ The front end picks the API base in `assets/js/config.js`: `https://sailboat-dis
 | --- | --- |
 | `server/index.js` | Node HTTP server: static files, redirects for clean URLs, API routes, cookie sessions, password hashing (`scrypt`), server-side plan rules and payout checks. Listens on `PORT` (default `3000`). |
 | `server/db.js`-style boot in `server/index.js` | Connects to `DATABASE_URL` with `pg` (SSL on for remote hosts), runs `server/schema.sql` on every boot, then seeds the demo account if it is missing and `SEED_DEMO` is not `0`. |
-| `server/schema.sql` | Tables: `users` (with `is_staff`), `sessions`, `releases`, `payouts`, `payments`, `release_admin`, `release_store_delivery`, `admin_history` (safe to run again). |
+| `server/schema.sql` | Tables: `users` (with `is_staff`, `payout_details`), `sessions`, `releases`, `payouts`, `payments`, `release_admin`, `release_store_delivery`, `admin_history` (with `payout_id`), `release_earnings`, `presaves` (safe to run again). |
+| `server/finance.js` | Payout requests and balances from monthly `release_earnings`, plus staff payout and earnings routes. |
+| `server/presaves.js` | Smart link pre-saves: public email save and owner pre-save count. |
+| `server/mail.js` | Small SMTP client (no dependencies) for release and payout emails. Skips and logs when SMTP env vars are missing. Never throws. |
+| `assets/js/media-check.js` | Browser checks for cover art and WAV/FLAC/MP3 audio files in the release wizard. |
+| `assets/css/features.css` | Styles for pre-save countdown, media checks, payout and finance admin. |
 | `server/demo-data.js` | Demo artist *Mara Vell*, six sample releases and three payouts. Server only. |
 | `server/storage.js` | One storage module for masters and covers: Neon Object Storage (S3-compatible) when `NEON_STORAGE_*` is set, local disk (`server/.data/storage`) in dev. Presigned PUT/GET, put/get/delete/stat. |
 | `server/archive.js` | Archive pass (`npm run archive`, `POST /api/archive`): finds masters still stored as WAV, converts them to FLAC, drops the WAV and updates the release row. |
 | `assets/js/config.js` | Prices, plans, stores, genres, countries, payout methods, demo copy. Shared by browser (`window.SAILBOAT`) and server (`require`). |
 | `assets/js/plan-rules.js` | Plan rules shared by browser and server (`SailboatRules` / `require`). |
-| `assets/js/report.js` | Sample royalty report and payout summary shared by browser and server (`SailboatReport` / `require`). |
+| `assets/js/report.js` | Sample royalty report for the Royalties page (`SailboatReport`). Payout balances now come from `release_earnings` rows entered by staff. |
 | `assets/js/store.js` | Browser API client: `SB.init()` loads the session, the user's releases and payouts from `/api/bootstrap` into a small page cache; writes are `async` calls to the API. |
 | `assets/js/ui.js`, `assets/js/pages/*.js` | Shared header/footer/UI and one script per page. |
 
@@ -41,6 +46,11 @@ The front end picks the API base in `assets/js/config.js`: `https://sailboat-dis
 | `NEON_STORAGE_REGION` | no | S3 region, default `us-east-1`. |
 | `NEON_STORAGE_PUBLIC_URL` | no | Public base URL for the `covers/` prefix (CDN or public bucket). If unset, covers are served through `GET /api/files/cover?key=`. |
 | `STORAGE_DIR` | no | Local disk fallback folder, default `server/.data/storage`. Used when `NEON_STORAGE_*` is empty. |
+| `SMTP_HOST` | for email | SMTP server host. If `SMTP_HOST`, `SMTP_USER` or `SMTP_PASS` is missing, email is skipped and logged. |
+| `SMTP_PORT` | no | SMTP port. Default `587` (STARTTLS). Port `465` uses TLS. |
+| `SMTP_USER` | for email | SMTP login name. |
+| `SMTP_PASS` | for email | SMTP password or API key. |
+| `MAIL_FROM` | no | Sender address. Default `hello@sailboat-distro.github.io`. |
 
 Copy `.env.example` to `.env` for local development. `.env` is ignored by git.
 
@@ -59,7 +69,7 @@ Copy `.env.example` to `.env` for local development. `.env` is ignored by git.
 
    The repo has a `package-lock.json`, a `build` script that is a no-op (exit 0) and a `start` script (`node server/index.js`). So `npm install --omit=dev`, `npm ci`, `npm run build` and `npm start` all succeed. If the Render service already exists, open **Settings → Build & Deploy** and set the build command to `npm install --omit=dev` and the start command to `npm start`.
 
-   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `SEED_DEMO=1`, `CORS_ORIGINS=https://sailboat-distro.github.io,https://www.sailboat-distro.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them).
+   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `SEED_DEMO=1`, `CORS_ORIGINS=https://sailboat-distro.github.io,https://www.sailboat-distro.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them). For email notices add `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and optionally `SMTP_PORT` (default `587`) and `MAIL_FROM` (default `hello@sailboat-distro.github.io`). Without them, mail is skipped and logged and requests still work.
 4. When Render asks for the `DATABASE_URL` environment variable, paste the Neon pooled connection string. Keep `SEED_DEMO=1` to get the demo artist.
 5. **Deploy**. When the deploy is live, open the service URL. `/api/health` should show `{"ok":true,"db":"up"}`.
 
@@ -144,12 +154,16 @@ JSON over the same origin (local dev) or the Render URL (Pages). The session coo
 | `POST /api/auth/signup` | `{ name, email, password, plan, country }` → creates the user, hashes the password with `scrypt`, starts a session. `409` on duplicate email. |
 | `POST /api/auth/login` | `{ email, password }` → starts a session. |
 | `POST /api/auth/logout` | Deletes the session row and clears the cookie. |
-| `PATCH /api/profile` | Updates name, legal name, email, country, payout method, payout email, bio. |
+| `PATCH /api/profile` | Updates name, legal name, email, country, payout method, payout email, `payoutDetails` (bank details), bio. |
 | `POST /api/releases` | Creates or updates the user's **draft**, or submits it (`status: "in_review"`). Only drafts can be edited (`409` otherwise). On submit the server checks required fields and the plan rules (below), generates UPC/ISRC when empty, and sets `submittedAt`. Assigned ids, slugs, owner and timestamps are set by the server. |
 | `DELETE /api/releases/:id` | Deletes the user's own draft (`409` for submitted releases, `404` for other users' releases). |
 | `POST /api/releases/:id/action` | `{ action: "approve" \| "takedown" \| "relist" }` for the user's own release. |
-| `POST /api/payouts` | `{ amount, method }`. The server recomputes the available balance, checks the $10 minimum and the balance, and stores a `processing` payout. |
-| `GET /api/public/release?slug=` | Public smart link data (no emails, splits or private fields). Drafts return `{ "release": null }`. Includes `coverKey` when a cover is stored. |
+| `POST /api/releases` (email) | A submitted release sends a plain-text “submitted for review” email to the account owner. |
+| `GET /api/payouts/summary` | Signed-in user: available balance, pending balance, lifetime earnings, paid to date, minimum, payout method/details and payout history. Balances come from `release_earnings` rows. |
+| `POST /api/payouts` | `{ amount, method }`. The server recomputes the available balance from monthly earnings, checks the $10 minimum and the balance, requires bank details for non-PayPal methods, and stores a `pending` payout. |
+| `GET /api/public/release?slug=` | Public smart link data (no emails, splits or private fields). Drafts return `{ "release": null }`. Includes `coverKey` when a cover is stored and `presaveCount`. |
+| `POST /api/public/presave` | `{ slug, email }`. Saves one pre-save per email and release while the release date is in the future; returns `{ ok, added, count }`. |
+| `GET /api/releases/:id/presaves` | Owner only: `{ count }` of pre-saves for the release. |
 | `POST /api/uploads/init` | `{ kind: "audio" \| "cover", filename, contentType, size }` → `{ key, mode, uploadUrl, method, headers, expiresIn }`. Presigned PUT to Neon storage, or a one-time disk URL in dev. |
 | `PUT /api/uploads/put?token=` | Dev disk fallback only: raw body upload for the one-time token. |
 | `POST /api/uploads/complete` | `{ key, kind, filename }` → converts WAV → FLAC (drops the WAV) and returns `{ file: { key, format, size, originalSize, converted, name } }`. |
@@ -158,9 +172,14 @@ JSON over the same origin (local dev) or the Render URL (Pages). The session coo
 | `POST /api/archive` | Archive pass for the signed-in user's old/taken-down releases (`{ checked, converted, savedBytes, files }`). |
 | `GET /api/admin/releases` | Staff only (`403` for everyone else): every release from every account, newest first, with account name and email, artist, title, format, track count, label, release date, plan and distribution status. |
 | `GET /api/admin/releases/:id` | Staff only: full release, account info, admin status, internal notes, per-store delivery status and history. |
-| `POST /api/admin/releases/:id/status` | Staff only: `{ status }` in `draft`, `submitted`, `in_review`, `approved`, `delivered`, `live`, `rejected`, `takedown`. Logs who changed it and when. |
+| `POST /api/admin/releases/:id/status` | Staff only: `{ status }` in `draft`, `submitted`, `in_review`, `approved`, `delivered`, `live`, `rejected`, `takedown`. Logs who changed it and when. Sends an email when the new status is `approved`, `live` or `rejected`. |
 | `POST /api/admin/releases/:id/store` | Staff only: `{ store, status }` with `pending`, `delivered` or `failed`. Logs the change. |
 | `POST /api/admin/releases/:id/notes` | Staff only: `{ notes }` internal notes (up to 10,000 characters). Logs the change. |
+| `GET /api/admin/payouts` | Staff only: every payout request with account, amount, method, payout details, date and status, plus payout history. |
+| `POST /api/admin/payouts/:id/status` | Staff only: `{ status: "paid" \| "rejected" }` for a pending payout. Logs to admin history and sends a payment email when paid. |
+| `GET /api/admin/earnings` | Staff only: releases with IDs and all monthly `release_earnings` rows. |
+| `POST /api/admin/earnings` | Staff only: `{ releaseId, month, amount }`. Saves or replaces one monthly artist earning figure and logs it in release history. |
+| `POST /api/admin/earnings/import` | Staff only: `{ csv }` with rows `release_id,month,amount`. Returns `{ imported, skipped, errors }`. |
 | `GET /api/admin/accounts` | Staff only: every account with plan, artist count, release count, joined date and staff flag. |
 | `POST /api/admin/accounts/:id/staff` | Staff only: `{ isStaff }` to turn staff access on or off. Staff cannot remove their own access (`409`). |
 
@@ -175,7 +194,7 @@ The wizard and the release page check these first for quick feedback, but the **
 - **Fixed label name:** Free and Basic always use `Sailboat` in the label line; free text label lines are rejected. On Artist and higher the label line follows the artist name.
 - **Royalty splits:** only Artist and higher. Free and Basic releases with collaborators above 0% are rejected.
 - **Release date:** today or later.
-- **Payouts:** minimum $10, never more than the available balance, computed on the server from the user's stored releases and payouts with `assets/js/report.js`.
+- **Payouts:** minimum $10, never more than the available balance, computed on the server from monthly `release_earnings` rows and the user's payouts. A non-PayPal payout needs bank details in the profile.
 
 ## Plans
 
@@ -199,17 +218,19 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 | `/dashboard/` | Overview: stats, monthly royalties chart, recent releases, plan and payout summary |
 | `/dashboard/releases/` | Releases list with filters (draft, in review, live, taken down) and search |
 | `/dashboard/release/?id=...` | Release detail: metadata, stores, splits, lyrics, activity, smart link, status actions |
-| `/dashboard/new/` | New release flow (six steps). Also edits drafts with `?id=...` |
+| `/dashboard/new/` | New release flow (six steps). Also edits drafts with `?id=...`. Checks cover art and audio in the browser before upload; hard fails block submit, soft warnings only warn. |
 | `/dashboard/royalties/` | Royalties by store, by release and by month, with a release filter |
-| `/dashboard/payouts/` | Available balance, pending clearance, payout request form, payout history |
+| `/dashboard/payouts/` | Available balance, pending balance, payout method (PayPal email or bank details), $10 minimum, payout request form, history with pending/paid/rejected status |
 | `/dashboard/profile/` | Artist profile, payout details, plan, log out |
 | `/dashboard/links/` | Smart link generator: copy or open the pre-save/listen page for each release |
-| `/listen/?r=<slug>` | Public smart link page (pre-save before release day, listen after); loads from `/api/public/release` |
+| `/listen/?r=<slug>` | Public smart link page: countdown and pre-save form with email before release day; normal listen links after; loads from `/api/public/release` |
 | `/tools/split-calculator/` | Royalty split calculator with "use these splits in a new release" |
 | `/promo/` | Promo kit: 6-week pitch plan, checklist, curator tips, copyable pitch email template |
 | `/docs/api/` | API documentation: base URL, auth, endpoints, plan limits and curl examples |
 | `/admin/` | Staff only: every release from every account, with status counts, search, filters and sort |
 | `/admin/release/?id=...` | Staff only: release detail with tracks, artwork, UPC/ISRC, YouTube credit, per-store delivery, internal notes and history |
+| `/admin/payouts/` | Staff only: every payout request with account, amount, method, date and status; buttons to mark paid or rejected, plus payout history |
+| `/admin/earnings/` | Staff only: enter or CSV-import a monthly earnings figure per release |
 | `/admin/accounts/` | Staff only: every account with plan, artist count, release count, joined date and staff toggle |
 | `/terms/`, `/privacy/` | Simple legal pages |
 | `/404.html` | Not found page (also used by the server for unknown paths) |
@@ -218,11 +239,13 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 
 - Sample royalties come from `assets/js/report.js`. They use the demo stream counts stored on the seeded releases, the store weights and rates from `config.js`, and monthly decay from each release month to December 2026 (the demo reporting month is fixed to `2026-12`).
 - Releases you create show "awaiting report" after you approve them; they do not invent stream numbers.
-- Pending clearance = earnings for `2026-12` on live releases. Available = lifetime − pending − requested payouts, never below 0.
+- Pending balance = earnings for the newest reported month. Available = lifetime earnings − pending balance − payouts that are pending, paid or processing, never below 0. Rejected payouts are not counted.
+- Demo earnings are seeded for the demo artist's releases from March to December 2026. Staff enter or CSV-import later monthly figures on `/admin/earnings/`.
 - Cover art you upload is converted to WebP (max 3000 × 3000) in the browser and uploaded to storage (`covers/...`); a 600 × 600 JPEG preview is kept in the release row for fast dashboard rendering. Audio masters are uploaded to storage (`masters/...`); WAV is converted to FLAC on save and the raw WAV is dropped. In local dev without `NEON_STORAGE_*`, files go to `server/.data/storage` (ignored by git).
 - The demo artist's seeded releases have no stored audio or cover files (they show generated art). New releases you create or edit store real files when you attach them.
 - After you submit a release in the wizard it goes to **in review**. On the release page, **Simulate review → go live** marks it live. Live releases can be taken down and relisted; drafts can be edited or deleted.
-- The public smart link page reads releases by slug from the database. Drafts are hidden. Releases in review show a pre-save page. Taken-down releases show a "no longer available" message.
+- The public smart link page reads releases by slug from the database. Drafts are hidden. Releases in review with a future date show a pre-save page with an email form and countdown. Taken-down releases show a "no longer available" message.
+- Email notices are sent for release submitted, approved, live or rejected, and for a paid payout. They are plain text and use the SMTP variables above. With no SMTP variables, the server logs `[mail] skipped` and continues normally.
 
 ## What the site owner needs to do next
 
@@ -230,20 +253,22 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 2. **Check the plan values** in `assets/js/config.js`. Users can change plans in the dashboard under Profile → Plan & billing (demo checkout or payment links set in `payments.links`).
 3. **Connect real store delivery** and replace the "Simulate review → go live" shortcut with real status updates.
 4. **Add Neon Object Storage credentials** to Render: create/enable an object storage bucket in the Neon project, then in Render → `sailboat-distro-backend-api` → Environment add `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (optionally `NEON_STORAGE_REGION`, `NEON_STORAGE_PUBLIC_URL`) and add a bucket CORS rule for `https://sailboat-distro.github.io` (`PUT`, `GET`, `HEAD`). Until then Render uses its temporary disk, which is lost on redeploy.
-5. **Connect payments and payouts** (checkout, provider, tax details) and store tax/payout details securely.
-6. **Add rate limiting and password reset / email verification** before any public launch; the demo has neither.
-7. **Update the legal pages** with the real company details and a lawyer's review before going live.
-8. **Replace demo contact details**: the support email in `config.js` (`hello@sailboat-distro.github.io`), and the demo wording on the smart link page if a real smart-link domain is used.
-9. **Make staff accounts**: staff access is the `is_staff` flag on a user. After the first staff deploy, open the Neon SQL editor and run `UPDATE users SET is_staff = true WHERE email = 'you@example.com';` for your own account. Sign in and open `/admin/`; from `/admin/accounts/` you can turn staff access on or off for other accounts. Staff never see the admin link and admin routes return `403` until the flag is set.
+5. **Connect payments and payouts** (checkout, provider, tax details) and store tax/payout details securely. Until real sales reports arrive, enter monthly artist earnings by hand or CSV on `/admin/earnings/`; balances and payout checks use those figures.
+6. **Set SMTP variables on Render** (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_PORT` and `MAIL_FROM`) so release and payout notices send. Without them, email is skipped and logged.
+7. **Add rate limiting and password reset / email verification** before any public launch; the demo has neither.
+8. **Update the legal pages** with the real company details and a lawyer's review before going live.
+9. **Replace demo contact details**: the support email in `config.js` (`hello@sailboat-distro.github.io`), and the demo wording on the smart link page if a real smart-link domain is used.
+10. **Make staff accounts**: staff access is the `is_staff` flag on a user. After the first staff deploy, open the Neon SQL editor and run `UPDATE users SET is_staff = true WHERE email = 'you@example.com';` for your own account. Sign in and open `/admin/`; from `/admin/accounts/` you can turn staff access on or off for other accounts. Staff never see the admin link and admin routes return `403` until the flag is set.
 
 ## Known demo limits
 
-- The demo database is shared by all visitors. The demo account is not private, and there is no admin or moderation role.
+- The demo database is shared by all visitors. The demo account is not private. Staff access is controlled by the `is_staff` flag.
 - Passwords are hashed with `scrypt` and session tokens are stored hashed, but there is no password reset, email verification or plan switching.
 - Without `NEON_STORAGE_*` on Render, uploaded files live on the service's temporary disk and are lost on redeploy/restart; set the Neon storage variables for real storage.
 - Covers uploaded before the storage change (data URLs in old rows) still render; the Play master link is the only audio player.
 - Plan features that exist only as data: multiple artist profiles, team seats, playlist pitching help and the dedicated support line. API access is shown as a feature on Artist, Label and Label+; the API itself uses the same session cookie as the site, and `/docs/api/` documents every endpoint.
-- Payout requests are stored as "processing" and never settle; the available balance drops by the requested amount.
-- Staff access is one boolean flag (`users.is_staff`). Release status, per-store delivery and internal notes are kept in the sailboat database and do not call any store or distributor API; staff update them by hand after delivering in the store dashboard. Only release changes have a history list; staff toggles do not.
+- Payout requests are stored as `pending` and staff mark them `paid` or `rejected` by hand on `/admin/payouts/`. No payment provider is connected; no money moves. Old seeded `processing` rows show as pending.
+- Covered in demo only: SMTP mail sends plain text with no retries; if mail fails, the request still succeeds and the server logs `[mail] failed`. No email is sent when a payout is rejected, and staff toggles are not in history. Payout history entries live in `admin_history` with `payout_id`.
+- Staff access is one boolean flag (`users.is_staff`). Release status, per-store delivery and internal notes are kept in the sailboat database and do not call any store or distributor API; staff update them by hand after delivering in the store dashboard. Release changes, earnings entries and payout paid/rejected actions have a history list; staff toggles do not. Monthly earnings are manual figures, not real sales reports.
 - Releases deleted or changed in the database by hand, or a demo database reset, are not tracked.
 - All copy, store names and plan text are written fresh for Sailboat. No real company branding, logos or text is used.
