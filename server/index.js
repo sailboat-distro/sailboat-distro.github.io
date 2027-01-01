@@ -26,7 +26,8 @@ const SESSION_DAYS = 30;
 const COOKIE_NAME = "sb_session";
 const MAX_BODY = 3 * 1024 * 1024; // 3 MB: enough for a 600x600 cover preview data URL
 // The static site on GitHub Pages calls this API from another origin.
-const CORS_ORIGINS = new Set(String(process.env.CORS_ORIGINS || "https://sailboat-distro.github.io,https://www.sailboat-distro.github.io").split(",").map(function (o) { return o.trim(); }).filter(Boolean));
+const SITE_URL = String(process.env.SITE_URL || CFG.siteUrl || "https://sailboat.us.ci").replace(/\/$/, "");
+const CORS_ORIGINS = new Set(String(process.env.CORS_ORIGINS || "https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io").split(",").map(function (o) { return o.trim(); }).filter(Boolean));
 function isCrossOrigin(req) { const o = req.headers.origin; return !!(o && CORS_ORIGINS.has(o)); }
 function applyCors(req, res) {
   res.setHeader("Vary", "Origin");
@@ -63,9 +64,11 @@ pool.on("error", function (err) { console.error("Postgres pool error:", err.mess
 
 const Billing = require("./billing.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow });
 const Mail = require("./mail.js");
-const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail });
+const Discord = require("./discord.js")({ pool: pool, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, siteUrl: SITE_URL });
+const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL });
 const Presaves = require("./presaves.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser });
-const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, todayISO: todayISO });
+const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL, todayISO: todayISO });
+const Promo = require("./promo.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL });
 
 /* ------------------------------- helpers -------------------------------- */
 
@@ -319,6 +322,7 @@ async function handleSignup(req, res) {
       [id, name.slice(0, 80), email, hashPassword(password), planId, country]
     );
     await createSession(req, res, id);
+    await Discord.send("New account: " + name.slice(0, 80) + " (" + email + ") — " + SITE_URL + "/admin/accounts/");
     sendJson(res, 201, { user: userFromRow(r.rows[0]) });
   } catch (e) {
     if (e.code === "23505") return fail(res, 409, "An account with that email already exists. Log in instead.");
@@ -426,6 +430,7 @@ async function handleSaveRelease(req, res) {
 
   await saveReleaseRow(doc);
   if (status === "in_review") {
+    await Discord.send("Release submitted: \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " (" + user.name + ") — " + SITE_URL + "/admin/release/?id=" + encodeURIComponent(doc.id));
     await Mail.send({
       to: user.email,
       subject: "Your release was submitted for review",
@@ -479,6 +484,7 @@ async function handleReleaseAction(req, res, id) {
   }
   await saveReleaseRow(doc);
   if (action === "approve" || action === "relist") {
+    await Discord.send("Release live: \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " — " + SITE_URL + "/admin/release/?id=" + encodeURIComponent(doc.id));
     await Mail.send({
       to: userRow.email,
       subject: "Your release is live on sailboat",
@@ -660,6 +666,8 @@ async function handleApi(req, res, url) {
   if (method === "POST" && p === "/api/releases") return handleSaveRelease(req, res);
   if (await Finance.handle(req, res, p, method)) return;
   if (await Presaves.handle(req, res, p, method)) return;
+  if (await Promo.handle(req, res, p, method)) return;
+  if (await Discord.handle(req, res, p, method)) return;
   if (await Billing.handle(req, res, p, method)) return;
   if (await Admin.handle(req, res, p, method)) return;
   if (method === "GET" && p === "/api/public/release") return handlePublicRelease(req, res, url.searchParams);
