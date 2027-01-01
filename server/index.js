@@ -62,7 +62,10 @@ const pool = new Pool({
 pool.on("error", function (err) { console.error("Postgres pool error:", err.message); });
 
 const Billing = require("./billing.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow });
-const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser });
+const Mail = require("./mail.js");
+const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail });
+const Presaves = require("./presaves.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser });
+const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, todayISO: todayISO });
 
 /* ------------------------------- helpers -------------------------------- */
 
@@ -165,13 +168,14 @@ function userFromRow(row) {
     country: row.country,
     payoutMethod: row.payout_method,
     payoutEmail: row.payout_email || row.email,
+    payoutDetails: row.payout_details || "",
     bio: row.bio || "",
     isStaff: !!row.is_staff,
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at || "")
   };
 }
 function payoutFromRow(row) {
-  return { id: row.id, userId: row.user_id, date: row.date, amount: Number(row.amount), method: row.method, status: row.status, note: row.note };
+  return { id: row.id, userId: row.user_id, date: row.date, amount: Number(row.amount), method: row.method, status: row.status === "processing" ? "pending" : row.status, note: row.note };
 }
 function releaseFromRow(row) { return row ? row.data : null; }
 
@@ -355,14 +359,15 @@ async function handleProfile(req, res) {
   const payoutEmail = String(d.payoutEmail == null ? row.payout_email : d.payoutEmail).trim().toLowerCase();
   const country = CFG.countries.includes(d.country) ? d.country : row.country;
   const payoutMethod = CFG.payoutMethods.includes(d.payoutMethod) ? d.payoutMethod : row.payout_method;
+  const payoutDetails = String(d.payoutDetails == null ? (row.payout_details || "") : d.payoutDetails).replace(/[\u0000]/g, "").trim().slice(0, 500);
   const bio = String(d.bio == null ? row.bio : d.bio).trim().slice(0, 400);
   if (name.length < 2) return fail(res, 400, "Enter your artist or label name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 400, "Enter a valid login email.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payoutEmail)) return fail(res, 400, "Enter a valid payout email.");
   try {
     const r = await pool.query(
-      "UPDATE users SET name = $1, legal_name = $2, email = $3, country = $4, payout_method = $5, payout_email = $6, bio = $7 WHERE id = $8 RETURNING *",
-      [name.slice(0, 80), legalName.slice(0, 80), email, country, payoutMethod, payoutEmail, bio, row.id]
+      "UPDATE users SET name = $1, legal_name = $2, email = $3, country = $4, payout_method = $5, payout_email = $6, payout_details = $7, bio = $8 WHERE id = $9 RETURNING *",
+      [name.slice(0, 80), legalName.slice(0, 80), email, country, payoutMethod, payoutEmail, payoutDetails, bio, row.id]
     );
     sendJson(res, 200, { user: userFromRow(r.rows[0]) });
   } catch (e) {
@@ -420,6 +425,17 @@ async function handleSaveRelease(req, res) {
   }
 
   await saveReleaseRow(doc);
+  if (status === "in_review") {
+    await Mail.send({
+      to: user.email,
+      subject: "Your release was submitted for review",
+      text: "Hi " + user.name + ",\n\n" +
+        "Your release \"" + doc.title + "\" by " + doc.artist + " was submitted for review.\n" +
+        "Release date: " + doc.releaseDate + "\n" +
+        "We will email you again when the status changes.\n\n" +
+        "You can follow the release on its page in your sailboat dashboard.\n\nsailboat"
+    });
+  }
   sendJson(res, 200, { release: doc });
 }
 
@@ -462,38 +478,30 @@ async function handleReleaseAction(req, res, id) {
     return fail(res, 400, "Unknown action.");
   }
   await saveReleaseRow(doc);
+  if (action === "approve" || action === "relist") {
+    await Mail.send({
+      to: userRow.email,
+      subject: "Your release is live on sailboat",
+      text: "Hi " + (userRow.name || "there") + ",\n\n" +
+        "Your release \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "") + " is now live.\n" +
+        "Release date: " + (doc.releaseDate || "") + "\n" +
+        "Stores: " + ((doc.stores || []).length) + "\n\n" +
+        "Share your smart link and check your release page in the sailboat dashboard.\n\nsailboat"
+    });
+  }
   sendJson(res, 200, { release: doc });
-}
-
-async function handlePayout(req, res) {
-  const userRow = await sessionUser(req);
-  if (!userRow) return fail(res, 401, "You are logged out.");
-  const body = await readBody(req);
-  if (body.error) return fail(res, body.status, body.error);
-  const amount = round2(Number(body.data.amount));
-  const method = CFG.payoutMethods.includes(body.data.method) ? body.data.method : "PayPal";
-  if (!isFinite(amount) || amount <= 0) return fail(res, 400, "Enter a valid amount.");
-  if (amount < CFG.minPayout) return fail(res, 400, "The minimum payout is $" + CFG.minPayout + ".");
-  const [rels, pays] = await Promise.all([
-    userReleases(userRow.id),
-    pool.query("SELECT id, user_id, to_char(date, 'YYYY-MM-DD') AS date, amount, method, status, note FROM payouts WHERE user_id = $1 ORDER BY date DESC, id DESC", [userRow.id])
-  ]);
-  const payoutRows = pays.rows.map(payoutFromRow);
-  const sum = Report.summarize(rels, payoutRows, CFG);
-  if (amount > sum.available) return fail(res, 400, "You can request up to $" + sum.available.toFixed(2) + " right now.");
-  const rec = { id: uid("po"), userId: userRow.id, date: todayISO(), amount: amount, method: method, status: "processing", note: "Requested in demo" };
-  await pool.query("INSERT INTO payouts (id, user_id, date, amount, method, status, note) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-    [rec.id, rec.userId, rec.date, rec.amount, rec.method, rec.status, rec.note]);
-  sendJson(res, 201, { payout: rec });
 }
 
 async function handlePublicRelease(req, res, query) {
   const slug = String(query.get("slug") || "");
   if (!slug) return sendJson(res, 200, { release: null });
-  const r = await pool.query("SELECT data FROM releases WHERE slug = $1", [slug]);
+  const r = await pool.query("SELECT id, data FROM releases WHERE slug = $1", [slug]);
   const rel = r.rows[0] && r.rows[0].data;
   if (!rel || rel.status === "draft") return sendJson(res, 200, { release: null });
+  const pc = await pool.query("SELECT count(*)::int AS n FROM presaves WHERE release_id = $1", [r.rows[0].id]);
+  const presaveCount = Number(pc.rows[0] && pc.rows[0].n) || 0;
   sendJson(res, 200, {
+    presaveCount: presaveCount,
     release: {
       slug: rel.slug, artist: rel.artist, title: rel.title, featuring: rel.featuring, genre: rel.genre,
       releaseDate: rel.releaseDate, status: rel.status, explicit: rel.explicit, lyrics: rel.lyrics,
@@ -650,7 +658,8 @@ async function handleApi(req, res, url) {
   if (method === "POST" && p === "/api/auth/logout") return handleLogout(req, res);
   if (method === "PATCH" && p === "/api/profile") return handleProfile(req, res);
   if (method === "POST" && p === "/api/releases") return handleSaveRelease(req, res);
-  if (method === "POST" && p === "/api/payouts") return handlePayout(req, res);
+  if (await Finance.handle(req, res, p, method)) return;
+  if (await Presaves.handle(req, res, p, method)) return;
   if (await Billing.handle(req, res, p, method)) return;
   if (await Admin.handle(req, res, p, method)) return;
   if (method === "GET" && p === "/api/public/release") return handlePublicRelease(req, res, url.searchParams);
@@ -802,6 +811,7 @@ async function seedDemo() {
         [po.id, po.userId, po.date, po.amount, po.method, po.status, po.note]
       );
     }
+    await Finance.seedDemoEarnings(client);
     await client.query("COMMIT");
   } catch (e) {
     await client.query("ROLLBACK");
