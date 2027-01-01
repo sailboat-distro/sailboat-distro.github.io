@@ -1,0 +1,47 @@
+/* Sailboat — styles for pre-save countdown, media checks, payouts and finance admin. */
+
+/* Pre-save box on smart links */
+.presave-box { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--line); }
+.presave-countdown { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
+.presave-countdown .cd-cell { min-width: 64px; padding: 10px 12px; border: 1px solid var(--ink); border-radius: 12px; text-align: center; background: var(--surface); }
+.presave-countdown .cd-num { display: block; font-size: 1.5rem; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; }
+.presave-countdown .cd-lbl { display: block; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+.presave-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.presave-form .field { flex: 1 1 220px; min-width: 0; margin: 0; }
+.presave-form .input { width: 100%; }
+.presave-done { padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); font-size: 14px; }
+
+/* Payouts and finance */
+.pill--pending, .pill--processing { background: var(--warn-soft); color: var(--warn); }
+.pill--rejected { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink); }
+.payout-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.payout-detail { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+.finance-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+.finance-grid .field { margin-bottom: 0; }
+.admin-form-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.admin-form-row .field { flex: 1 1 180px; margin: 0; }
+.admin-form-row .btn { flex: none; }
+.csv-box { width: 100%; min-height: 140px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.import-errors { margin: 12px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 13px; }
+.import-errors ul { margin: 8px 0 0; padding-left: 18px; }
+@media (max-width: 820px) { .finance-grid { grid-template-columns: 1fr; } }
+
+/* Cover and audio checker in the release wizard */
+.media-check-panel { margin-top: 18px; }
+.media-check-panel:empty { display: none; }
+.media-check-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.media-check { border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; background: var(--surface); }
+.media-check .mono-label { display: block; margin-bottom: 8px; }
+.media-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.media-item { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; font-size: 13px; line-height: 1.45; }
+.media-icon { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 700; }
+.media-item--pass .media-icon { background: var(--ok-soft); color: var(--ok-ink); }
+.media-item--warn .media-icon { background: var(--warn-soft); color: var(--warn); }
+.media-item--fail .media-icon { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-ink); }
+.media-word { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-left: 4px; }
+.media-item--fail .media-word { color: var(--accent-ink); }
+.media-detail { color: var(--ink); }
+.media-hint { color: var(--muted); font-size: 12.5px; }
+.media-summary { margin-top: 10px; font-size: 13px; }
+.media-summary--bad { color: var(--accent-ink); font-weight: 600; }
+@media (max-width: 700px) { .media-check-grid { grid-template-columns: 1fr; } }
