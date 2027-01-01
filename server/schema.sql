@@ -122,3 +122,29 @@ CREATE INDEX IF NOT EXISTS presaves_release_idx ON presaves(release_id);
 -- Link a history row to a payout request when it is not about a release.
 ALTER TABLE admin_history ADD COLUMN IF NOT EXISTS payout_id text;
 CREATE INDEX IF NOT EXISTS admin_history_payout_idx ON admin_history(payout_id, created_at DESC);
+
+-- Staff settings (for example the Discord webhook URL).
+CREATE TABLE IF NOT EXISTS app_settings (
+  key text PRIMARY KEY,
+  value text NOT NULL DEFAULT '',
+  updated_by text NOT NULL DEFAULT '',
+  updated_by_email text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Promo requests from artists (playlist pitch, sped-up edit, cover artwork, other).
+CREATE TABLE IF NOT EXISTS promo_requests (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  release_id text REFERENCES releases(id) ON DELETE SET NULL,
+  type text NOT NULL,
+  note text NOT NULL DEFAULT '',
+  budget numeric(12, 2) NOT NULL DEFAULT 0 CHECK (budget >= 0),
+  status text NOT NULL DEFAULT 'new',
+  staff_note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS promo_requests_created_idx ON promo_requests(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS promo_requests_user_idx ON promo_requests(user_id, created_at DESC);
