@@ -81,6 +81,43 @@
     return '<div class="info-cell' + (wide ? " info-cell--wide" : "") + '"><span class="mono-label">' + label + '</span><div class="v">' + value + "</div></div>";
   }
 
+  function deliveryLabel(r) {
+    const plan = SB.planFor(user);
+    return SB.planLabelName(plan, r.artist || user.name || "Artist");
+  }
+
+  function deliveryHtml(r) {
+    const stores = r.stores || [];
+    const label = deliveryLabel(r);
+    const year = String(r.releaseDate || r.liveAt || "").slice(0, 4) || String(new Date().getFullYear());
+    const yt = "Provided to YouTube by " + label;
+    const pLine = "℗ " + year + " " + label;
+    const cLine = "© " + year + " " + label + ". All rights reserved.";
+    const delivered = r.status === "live";
+    const pending = r.status === "in_review";
+    const removed = r.status === "taken_down";
+    const word = delivered ? "Delivered" : pending ? "Pending" : removed ? "Removed" : "Not submitted";
+    const chips = stores.map(function (name) {
+      return '<span class="chip' + (delivered ? "" : " chip--muted") + '">' + UI.esc(name) + " · " + word + "</span>";
+    }).join("");
+    let note = "Submit the draft to start delivery.";
+    if (delivered) note = "Delivered to " + stores.length + (stores.length === 1 ? " store" : " stores") + " on " + UI.fmtDate(r.liveAt) + ".";
+    else if (pending) note = "Waiting for review. Delivery starts after approval.";
+    else if (removed) note = "Removed from stores on " + UI.fmtDate(r.takenDownAt || r.liveAt) + ".";
+    return '<p class="hint" style="margin-bottom:12px">' + note + "</p>" +
+      '<div class="chips" style="margin-bottom:16px">' + (chips || '<span class="chip chip--muted">No stores selected</span>') + "</div>" +
+      '<div class="info-grid">' +
+        cell("YouTube credit", '<code class="mono">' + UI.esc(yt) + "</code>", true) +
+        cell("P-line · sound recording", UI.esc(pLine), true) +
+        cell("C-line · composition", UI.esc(cLine), true) +
+        cell("Label name", UI.esc(label)) +
+        cell("UPC", r.upc ? '<span class="mono">' + UI.esc(r.upc) + "</span>" : '<span class="muted">Generated on submit</span>') +
+        cell("ISRC", r.isrc ? '<span class="mono">' + UI.esc(r.isrc) + "</span>" : '<span class="muted">Generated on submit</span>') +
+        cell("Credits note", UI.esc("YouTube Music shows this credit when the label metadata is sent to YouTube."), true) +
+      "</div>" +
+      '<div class="side-actions"><button type="button" class="btn" data-act="copy-yt">Copy YouTube credit</button></div>';
+  }
+
   function render() {
     const rep = SB.reportFor(rel);
     const link = UI.smartLink(rel);
@@ -183,6 +220,8 @@
             '<div class="chips">' + chips + "</div>" +
           "</section>" +
 
+          '<section class="detail-section"><h2>Delivery &amp; credits</h2>' + deliveryHtml(rel) + "</section>" +
+
           '<section class="detail-section"><h2>Royalty splits</h2>' + splits + "</section>" +
 
           '<section class="detail-section"><h2>Lyrics</h2>' +
@@ -204,6 +243,11 @@
         if (act === "copy-link") {
           const ok = await UI.copy(UI.smartLink(rel));
           UI.toast(ok ? "Smart link copied." : "Copy failed. Select the link and copy it by hand.", ok ? undefined : "error");
+          return;
+        }
+        if (act === "copy-yt") {
+          const ok = await UI.copy("Provided to YouTube by " + deliveryLabel(rel));
+          UI.toast(ok ? "YouTube credit copied." : "Copy failed. Select the credit and copy it by hand.", ok ? undefined : "error");
           return;
         }
         if (act === "submit") {
