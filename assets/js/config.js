@@ -10,6 +10,7 @@
     company: "sailboat",
     label: "sailboat",
     supportEmail: "hello@sailboat-distro.github.io",
+    siteUrl: "https://sailboat.us.ci",
     copyright: "© 2026 sailboat. Music distribution for independent artists and labels.",
     demoNote: "Demo build: accounts and releases are stored in the sailboat demo database. No real payments and no real store delivery."
   },
@@ -321,13 +322,16 @@
   payoutMethods: ["PayPal", "Bank transfer (demo)", "Wise (demo)"]
   };
 
-  // API base for the browser. GitHub Pages hosts only the static files, so the
-  // live site calls the Render backend. Local dev uses the same origin.
+  // API base for the browser. The static site is served from sailboat.us.ci
+  // and from GitHub Pages, so every host talks to the Render backend.
+  // Change apiBackend here to move the backend. Local dev uses the same origin.
   // Override with window.SAILBOAT_API before this file loads.
+  CFG.apiBackend = "https://sailboat-distro-backend-api.onrender.com";
   CFG.apiBase = "";
   if (typeof window !== "undefined") {
-    var ghPages = /\.github\.io$/i.test(location.hostname);
-    CFG.apiBase = String(window.SAILBOAT_API || (ghPages ? "https://sailboat-distro-backend-api.onrender.com" : "")).replace(/\/$/, "");
+    var host = String(location.hostname || "").toLowerCase();
+    var isLocal = host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+    CFG.apiBase = String(window.SAILBOAT_API || (isLocal ? "" : CFG.apiBackend)).replace(/\/$/, "");
   }
 
   // The brand name is always written in lowercase: "sailboat".

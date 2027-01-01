@@ -77,6 +77,13 @@
         '<p class="page-sub">Every release from every account, newest first. Status changes here are stored in the sailboat database and do not contact any store.</p></div>' +
         '<div class="page-actions"><a class="btn" href="' + UI.url("admin/accounts/") + '">View accounts</a></div>' +
       "</div>" +
+      '<div class="panel" style="margin-bottom:20px" id="discord-panel">' +
+        '<div class="panel-head"><h2 class="panel-title">Discord alerts</h2><span class="mono-label" id="discord-state">Loading…</span></div>' +
+        '<p class="subtle" style="margin-bottom:14px">Post short alerts to a Discord channel when a release is submitted, approved, live or rejected, a payout is requested, a new account signs up, or a promo request arrives. Leave empty to turn alerts off.</p>' +
+        '<div class="field"><label class="label" for="discord-webhook">Discord webhook URL</label><input class="input" id="discord-webhook" type="url" maxlength="500" placeholder="https://discord.com/api/webhooks/…" autocomplete="off"></div>' +
+        '<p class="error" id="discord-error" role="alert"></p>' +
+        '<div class="form-actions"><button type="button" class="btn btn--red" id="discord-save">Save webhook</button><button type="button" class="btn" id="discord-test">Send test message</button><span class="hint" id="discord-hint"></span></div>' +
+      "</div>" +
       '<div class="admin-counts" id="admin-counts" role="group" aria-label="Releases by status"></div>' +
       '<div class="panel" style="margin-bottom:20px">' +
         '<div class="admin-filters">' +
@@ -92,6 +99,49 @@
     root.querySelector("#admin-status").addEventListener("change", function (e) { state.status = e.target.value; renderList(); });
     root.querySelector("#admin-plan").addEventListener("change", function (e) { state.plan = e.target.value; renderList(); });
     root.querySelector("#admin-sort").addEventListener("change", function (e) { state.sort = e.target.value; renderList(); });
+    loadDiscordSettings();
+  }
+
+  async function loadDiscordSettings() {
+    const input = root.querySelector("#discord-webhook");
+    const stateEl = root.querySelector("#discord-state");
+    if (!input) return;
+    const res = await SB.api("GET", "admin/settings");
+    if (!res.ok) {
+      if (res.status === 403) { A.denied("admin-root"); return; }
+      if (stateEl) stateEl.textContent = "Could not load";
+      return;
+    }
+    input.value = res.discordWebhook || "";
+    if (stateEl) stateEl.textContent = res.discordWebhook ? "Connected" : "Not set";
+  }
+
+  function bindDiscordSettings() {
+    const input = root.querySelector("#discord-webhook");
+    const err = root.querySelector("#discord-error");
+    const stateEl = root.querySelector("#discord-state");
+    const saveBtn = root.querySelector("#discord-save");
+    const testBtn = root.querySelector("#discord-test");
+    if (!input || !saveBtn || !testBtn) return;
+    saveBtn.addEventListener("click", async function () {
+      err.textContent = "";
+      saveBtn.disabled = true;
+      const res = await SB.api("POST", "admin/settings", { discordWebhook: input.value.trim() });
+      saveBtn.disabled = false;
+      if (!res.ok) { err.textContent = res.error || "Could not save the webhook."; return; }
+      input.value = res.discordWebhook || "";
+      stateEl.textContent = res.discordWebhook ? "Connected" : "Not set";
+      UI.toast(res.discordWebhook ? "Discord webhook saved." : "Discord alerts turned off.");
+    });
+    testBtn.addEventListener("click", async function () {
+      err.textContent = "";
+      if (!input.value.trim()) { err.textContent = "Add and save a Discord webhook URL first."; input.focus(); return; }
+      testBtn.disabled = true;
+      const res = await SB.api("POST", "admin/discord/test", { webhook: input.value.trim() });
+      testBtn.disabled = false;
+      if (!res.ok) { err.textContent = res.error || "Discord did not accept the test message."; return; }
+      UI.toast("Test message sent to Discord.");
+    });
   }
 
   function renderList() {
@@ -123,6 +173,7 @@
 
   main.hidden = false;
   buildShell();
+  bindDiscordSettings();
   const res = await SB.api("GET", "admin/releases");
   if (!res.ok) {
     if (res.status === 403) { A.denied("admin-root"); return; }
