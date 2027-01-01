@@ -9,6 +9,51 @@
 
   const root = document.getElementById("profile-root");
   const main = document.getElementById("main");
+  let payments = [];
+  let billingMeta = { links: {}, autoConfirm: true };
+  const firstBilling = await SB.loadBilling();
+  if (firstBilling && firstBilling.ok) {
+    payments = SB.listPayments();
+    billingMeta = { links: firstBilling.links || {}, autoConfirm: firstBilling.autoConfirm !== false };
+  }
+
+  function payStatusPill(status) {
+    const cls = { paid: "pill--paid", pending: "pill--processing", canceled: "pill--draft" };
+    const txt = { paid: "Paid", pending: "Pending", canceled: "Canceled" };
+    return '<span class="pill ' + (cls[status] || "pill--draft") + '">' + (txt[status] || UI.esc(status)) + "</span>";
+  }
+
+  function billingHtml() {
+    const options = CFG.plans.map(function (p) {
+      return '<option value="' + UI.esc(p.id) + '"' + (p.id === user.plan ? " selected" : "") + ">" + UI.esc(p.name) + " — " + UI.priceText(p) + (p.price > 0 ? " / mo" : "") + "</option>";
+    }).join("");
+    const hasLinks = Object.keys(billingMeta.links || {}).some(function (k) { return billingMeta.links[k]; });
+    const rows = payments.length
+      ? '<div class="split-list">' + payments.map(function (p) {
+          const plan = CFG.plans.find(function (x) { return x.id === p.plan; });
+          const paid = p.status === "paid";
+          const meta = UI.fmtDate(p.createdAt) + " · " + UI.money(p.amount) + " · " + (p.provider === "demo" ? "Demo checkout" : UI.esc(p.provider)) + (paid && p.paidAt ? " · paid " + UI.fmtDate(p.paidAt) : "");
+          return '<div class="split-item">' +
+            '<div><div class="n">' + UI.esc(plan ? plan.name : p.plan) + " " + payStatusPill(p.status) + '</div><div class="r">' + meta + "</div></div>" +
+            '<div class="p">' + UI.money(p.amount) + "</div>" +
+            (p.status === "pending"
+              ? '<div class="side-actions" style="grid-column:1/-1;margin-top:0"><button type="button" class="btn btn--ink" data-pay="confirm" data-id="' + UI.esc(p.id) + '">Mark as paid</button><button type="button" class="btn" data-pay="cancel" data-id="' + UI.esc(p.id) + '">Cancel</button></div>'
+              : "") +
+          "</div>";
+        }).join("") + "</div>"
+      : '<p class="hint">No payments yet.</p>';
+    return '<div class="panel" id="billing-panel">' +
+      '<div class="panel-head"><h2 class="panel-title">Plan &amp; billing</h2><span class="mono-label">' + (hasLinks ? "Payment links" : "Demo checkout") + "</span></div>" +
+      '<p class="subtle" style="margin-bottom:14px">' + (hasLinks
+        ? "Paid plans open your payment link. After you pay, press “Mark as paid” if auto-confirm is on, or wait for your provider to confirm."
+        : "Demo checkout is on. Pick a paid plan to record a pending payment, then press “Mark as paid” to switch the plan. Add your payment links in <code>assets/js/config.js</code> to charge real payments.") + "</p>" +
+      '<div class="field"><label class="label" for="billing-plan">Choose a plan</label><select class="select" id="billing-plan">' + options + "</select></div>" +
+      '<p class="error" id="billing-error" role="alert"></p>' +
+      '<div class="form-actions"><button type="button" class="btn btn--red" id="billing-go">Continue</button><button type="button" class="btn" id="billing-free"' + (user.plan === "free" ? " disabled" : "") + '>Switch to Free</button></div>' +
+      '<div class="panel-head" style="margin-top:18px"><h2 class="panel-title" style="font-size:1.05rem">Payments</h2></div>' +
+      rows +
+    "</div>";
+  }
 
   function render() {
     const plan = SB.planFor(user);
@@ -47,8 +92,9 @@
             (facts.perks.length ? '<p class="hint" style="margin-top:10px">Also included: ' + UI.esc(facts.perks.join(" · ")) + ".</p>" : "") +
             '<div class="side-stat"><span>Member since</span><strong>' + UI.fmtDate(user.createdAt) + "</strong></div>" +
             '<div class="side-actions"><a class="btn" href="' + UI.url("plans/") + '">Compare plans</a><a class="btn" href="' + UI.url("signup/") + '">New account</a></div>' +
-            '<p class="hint" style="margin-top:12px">Plan changes are not connected in the demo. To try another plan, create a new account with it.</p>' +
+            '<p class="hint" style="margin-top:12px">Change plans and see payments in Plan &amp; billing below.</p>' +
           "</div>" +
+          billingHtml() +
           '<div class="panel">' +
             '<div class="panel-head"><h2 class="panel-title">Session</h2></div>' +
             '<p class="subtle" style="margin-bottom:14px">Logged in as <strong>' + UI.esc(user.email) + "</strong>. Your session is kept in a secure cookie on this device.</p>" +
@@ -97,6 +143,72 @@
       if (!ok) return;
       await SB.logout();
       location.href = UI.url("");
+    });
+
+    async function reloadBilling() {
+      const res = await SB.loadBilling();
+      if (res && res.ok) {
+        payments = SB.listPayments();
+        billingMeta = { links: res.links || {}, autoConfirm: res.autoConfirm !== false };
+      }
+      const fresh = SB.currentUser();
+      if (fresh) user = fresh;
+      UI.init({ dash: "profile" });
+      render();
+    }
+
+    const planSel = document.getElementById("billing-plan");
+    const goBtn = document.getElementById("billing-go");
+    const freeBtn = document.getElementById("billing-free");
+    const billErr = document.getElementById("billing-error");
+
+    goBtn.addEventListener("click", async function () {
+      billErr.textContent = "";
+      const planId = planSel.value;
+      if (planId === user.plan) { billErr.textContent = "You are already on this plan."; return; }
+      if (planId === "free") { freeBtn.click(); return; }
+      goBtn.disabled = true;
+      const res = await SB.startCheckout(planId);
+      goBtn.disabled = false;
+      if (!res.ok) { billErr.textContent = res.error || "Could not start checkout."; return; }
+      if (res.url && /^https?:\/\//i.test(res.url)) window.open(res.url, "_blank", "noopener");
+      await reloadBilling();
+      UI.toast(res.demo ? "Demo checkout started. Press “Mark as paid” to switch the plan." : "Payment page opened. Finish the payment, then mark it as paid.");
+    });
+
+    freeBtn.addEventListener("click", async function () {
+      if (user.plan === "free") return;
+      const ok = await UI.confirm({
+        kicker: "Switch plan",
+        title: "Switch to the Free plan?",
+        body: "Paid features stop right away and pending payments are canceled. Your releases stay on sailboat.",
+        confirmText: "Switch to Free",
+        danger: true
+      });
+      if (!ok) return;
+      const res = await SB.downgradeToFree();
+      if (!res.ok) { UI.toast(res.error || "Could not change the plan.", "error"); return; }
+      UI.toast("You are on the Free plan.");
+      await reloadBilling();
+    });
+
+    root.querySelectorAll("[data-pay]").forEach(function (btn) {
+      btn.addEventListener("click", async function () {
+        const id = btn.dataset.id;
+        const act = btn.dataset.pay;
+        if (act === "confirm") {
+          btn.disabled = true;
+          const res = await SB.confirmPayment(id);
+          if (!res.ok) { btn.disabled = false; UI.toast(res.error || "Could not confirm the payment.", "error"); return; }
+          UI.toast("Payment confirmed. You are on the " + SB.planFor(res.user).name + " plan.");
+          await reloadBilling();
+        } else if (act === "cancel") {
+          const res = await SB.cancelPayment(id);
+          if (!res.ok) { UI.toast(res.error || "Could not cancel the payment.", "error"); return; }
+          UI.toast("Payment canceled.");
+          await reloadBilling();
+        }
+      });
     });
   }
 
