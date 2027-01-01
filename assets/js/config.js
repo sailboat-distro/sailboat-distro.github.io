@@ -55,7 +55,7 @@
    *   labelName          fixed label name when customLabel is false
    *   splits             royalty splits with collaborators
    *   smartLinks         smart link for every release
-   *   artists            artist profiles on one account
+   *   artists            artist profiles on one account (null = unlimited)
    *   priorityReview     faster review
    *   teamSeats          seats for a team on one account
    *   api                API access
@@ -83,14 +83,14 @@
       labelName: "sailboat",
       splits: false,
       smartLinks: true,
-      artists: 1,
+      artists: 10,
       priorityReview: false,
       teamSeats: 1,
       api: false,
       fasterPayouts: false,
       pitchHelp: false,
       dedicatedSupport: false,
-      short: "50% royalties · 3 tracks · 1 release every 5 days · sailboat label",
+      short: "50% royalties · 3 tracks · 1 release every 5 days · up to 10 artists · sailboat label",
       tagline: "Try sailboat with one release every 5 days and up to 3 tracks per release.",
       cta: "Start free",
       featured: false,
@@ -98,6 +98,7 @@
         "Keep 50% of your royalties",
         "Up to 3 tracks per release",
         "1 release every 5 days",
+        "Up to 10 artists on one account",
         "Standard release and a smart link per release",
         "Fixed “sailboat” label name"
       ]
@@ -116,14 +117,14 @@
       labelName: "sailboat",
       splits: false,
       smartLinks: true,
-      artists: 1,
+      artists: 25,
       priorityReview: false,
       teamSeats: 1,
       api: false,
       fasterPayouts: false,
       pitchHelp: false,
       dedicatedSupport: false,
-      short: "70% royalties · 10 tracks · 5 releases every 5 days · sailboat label",
+      short: "70% royalties · 10 tracks · 5 releases every 5 days · up to 25 artists · sailboat label",
       tagline: "More room to release: up to 10 tracks and 5 releases every 5 days.",
       cta: "Choose Basic",
       featured: false,
@@ -131,6 +132,7 @@
         "Keep 70% of your royalties",
         "Up to 10 tracks per release",
         "5 releases every 5 days",
+        "Up to 25 artists on one account",
         "Standard release and a smart link per release",
         "Fixed “sailboat” label name"
       ]
@@ -149,22 +151,24 @@
       labelName: "",
       splits: true,
       smartLinks: true,
-      artists: 1,
+      artists: null,
       priorityReview: false,
       teamSeats: 1,
-      api: false,
+      api: true,
       fasterPayouts: false,
       pitchHelp: false,
       dedicatedSupport: false,
-      short: "80% royalties · unlimited releases and tracks · your own label name · splits",
-      tagline: "Unlimited releases, your own label name and royalty splits with collaborators.",
+      short: "80% royalties · unlimited releases, tracks and artists · your own label name · API access",
+      tagline: "Unlimited releases, unlimited artists on one account, your own label name, royalty splits and API access.",
       cta: "Choose Artist",
       featured: true,
       highlights: [
         "Keep 80% of your royalties",
         "Unlimited releases and tracks per release",
+        "Unlimited artists on one account",
         "Use your own label name",
         "Royalty splits with collaborators",
+        "API access",
         "A smart link for every release"
       ]
     },
@@ -182,23 +186,24 @@
       labelName: "",
       splits: true,
       smartLinks: true,
-      artists: 5,
+      artists: null,
       priorityReview: true,
       teamSeats: 3,
-      api: false,
+      api: true,
       fasterPayouts: false,
       pitchHelp: false,
       dedicatedSupport: false,
-      short: "90% royalties · up to 5 artists · priority review · team seats",
-      tagline: "For small labels: five artists on one account, priority review and team seats.",
+      short: "90% royalties · unlimited artists · priority review · team seats · API access",
+      tagline: "For labels: unlimited artists on one account, priority review, team seats and API access.",
       cta: "Choose Label",
       featured: false,
       highlights: [
         "Keep 90% of your royalties",
         "Unlimited releases and tracks per release",
-        "Up to 5 artists on one account",
+        "Unlimited artists on one account",
         "Priority review",
         "3 team seats",
+        "API access",
         "Royalty splits and your own label name"
       ]
     },
@@ -216,20 +221,21 @@
       labelName: "",
       splits: true,
       smartLinks: true,
-      artists: 5,
+      artists: null,
       priorityReview: true,
       teamSeats: 3,
       api: true,
       fasterPayouts: true,
       pitchHelp: true,
       dedicatedSupport: true,
-      short: "100% royalties · API access · faster payouts · pitching help · dedicated support",
-      tagline: "The full toolkit: 100% royalties, API access, faster payouts and playlist pitching help.",
+      short: "100% royalties · API access · unlimited artists · faster payouts · pitching help · dedicated support",
+      tagline: "The full toolkit: 100% royalties, API access, unlimited artists, faster payouts and playlist pitching help.",
       cta: "Choose Label+",
       featured: false,
       highlights: [
         "Keep 100% of your royalties",
         "Everything in Label, plus:",
+        "Unlimited artists on one account",
         "API access",
         "Faster payouts",
         "Playlist pitching help",
@@ -247,7 +253,7 @@
         { feature: "Tracks per release", free: "Up to 3", basic: "Up to 10", artist: "Unlimited", label: "Unlimited", label_plus: "Unlimited" },
         { feature: "Releases", free: "1 every 5 days", basic: "5 every 5 days", artist: "Unlimited", label: "Unlimited", label_plus: "Unlimited" },
         { feature: "Label name", free: "Fixed to “sailboat”", basic: "Fixed to “sailboat”", artist: "Your own label name", label: "Your own label name", label_plus: "Your own label name" },
-        { feature: "Artists on one account", free: "1", basic: "1", artist: "1", label: "Up to 5", label_plus: "Up to 5" },
+        { feature: "Artists on one account", free: "Up to 10", basic: "Up to 25", artist: "Unlimited", label: "Unlimited", label_plus: "Unlimited" },
         { feature: "Stores & platforms", free: "All 150+", basic: "All 150+", artist: "All 150+", label: "All 150+", label_plus: "All 150+" }
       ]
     },
@@ -266,7 +272,7 @@
       rows: [
         { feature: "Review speed", free: "Standard", basic: "Standard", artist: "Standard", label: "Priority review", label_plus: "Priority review" },
         { feature: "Team seats", free: "1", basic: "1", artist: "1", label: "3", label_plus: "3" },
-        { feature: "API access", free: false, basic: false, artist: false, label: false, label_plus: true },
+        { feature: "API access", free: false, basic: false, artist: true, label: true, label_plus: true },
         { feature: "Playlist pitching help", free: false, basic: false, artist: false, label: false, label_plus: true },
         { feature: "Support", free: "Email", basic: "Email", artist: "Email", label: "Priority email", label_plus: "Dedicated support line" }
       ]
