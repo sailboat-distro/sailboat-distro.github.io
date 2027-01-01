@@ -81,6 +81,8 @@
         '<div class="panel-head"><h2 class="panel-title">Discord alerts</h2><span class="mono-label" id="discord-state">Loading…</span></div>' +
         '<p class="subtle" style="margin-bottom:14px">Post short alerts to a Discord channel when a release is submitted, approved, live or rejected, a payout is requested, a new account signs up, or a promo request arrives. Leave empty to turn alerts off.</p>' +
         '<div class="field"><label class="label" for="discord-webhook">Discord webhook URL</label><input class="input" id="discord-webhook" type="url" maxlength="500" placeholder="https://discord.com/api/webhooks/…" autocomplete="off"></div>' +
+        '<div class="field"><label class="label" for="discord-mode">Alert message</label><select class="select" id="discord-mode"><option value="default">Default message (built-in alerts)</option><option value="custom">Custom message</option></select></div>' +
+        '<div class="field" id="discord-custom-field" hidden><label class="label" for="discord-custom">Custom message</label><textarea class="textarea" id="discord-custom" maxlength="1000" placeholder="Write the message that posts to Discord for each alert."></textarea><p class="hint">Each alert posts this text instead of the default message. The alert details and links are not added.</p></div>' +
         '<p class="error" id="discord-error" role="alert"></p>' +
         '<div class="form-actions"><button type="button" class="btn btn--red" id="discord-save">Save webhook</button><button type="button" class="btn" id="discord-test">Send test message</button><span class="hint" id="discord-hint"></span></div>' +
       "</div>" +
@@ -102,8 +104,16 @@
     loadDiscordSettings();
   }
 
+  function syncDiscordMode() {
+    const modeEl = root.querySelector("#discord-mode");
+    const fieldEl = root.querySelector("#discord-custom-field");
+    if (modeEl && fieldEl) fieldEl.hidden = modeEl.value !== "custom";
+  }
+
   async function loadDiscordSettings() {
     const input = root.querySelector("#discord-webhook");
+    const modeEl = root.querySelector("#discord-mode");
+    const customEl = root.querySelector("#discord-custom");
     const stateEl = root.querySelector("#discord-state");
     if (!input) return;
     const res = await SB.api("GET", "admin/settings");
@@ -113,31 +123,54 @@
       return;
     }
     input.value = res.discordWebhook || "";
+    if (modeEl) modeEl.value = res.messageMode === "custom" ? "custom" : "default";
+    if (customEl) customEl.value = res.customMessage || "";
+    syncDiscordMode();
     if (stateEl) stateEl.textContent = res.discordWebhook ? "Connected" : "Not set";
   }
 
   function bindDiscordSettings() {
     const input = root.querySelector("#discord-webhook");
+    const modeEl = root.querySelector("#discord-mode");
+    const customEl = root.querySelector("#discord-custom");
     const err = root.querySelector("#discord-error");
     const stateEl = root.querySelector("#discord-state");
     const saveBtn = root.querySelector("#discord-save");
     const testBtn = root.querySelector("#discord-test");
     if (!input || !saveBtn || !testBtn) return;
+    if (modeEl) modeEl.addEventListener("change", syncDiscordMode);
+    function discordPayload() {
+      const mode = modeEl ? modeEl.value : "default";
+      const customMessage = customEl ? customEl.value.trim() : "";
+      if (mode === "custom" && !customMessage) {
+        err.textContent = "Write a custom message or choose the default message.";
+        if (customEl) customEl.focus();
+        return null;
+      }
+      return { messageMode: mode, customMessage: customMessage };
+    }
     saveBtn.addEventListener("click", async function () {
       err.textContent = "";
+      const msg = discordPayload();
+      if (!msg) return;
       saveBtn.disabled = true;
-      const res = await SB.api("POST", "admin/settings", { discordWebhook: input.value.trim() });
+      const res = await SB.api("POST", "admin/settings", { discordWebhook: input.value.trim(), messageMode: msg.messageMode, customMessage: msg.customMessage });
       saveBtn.disabled = false;
       if (!res.ok) { err.textContent = res.error || "Could not save the webhook."; return; }
       input.value = res.discordWebhook || "";
+      if (modeEl) modeEl.value = res.messageMode === "custom" ? "custom" : "default";
+      if (customEl) customEl.value = res.customMessage || "";
+      syncDiscordMode();
       stateEl.textContent = res.discordWebhook ? "Connected" : "Not set";
       UI.toast(res.discordWebhook ? "Discord webhook saved." : "Discord alerts turned off.");
     });
     testBtn.addEventListener("click", async function () {
       err.textContent = "";
       if (!input.value.trim()) { err.textContent = "Add and save a Discord webhook URL first."; input.focus(); return; }
+      const msg = discordPayload();
+      if (!msg) return;
       testBtn.disabled = true;
-      const res = await SB.api("POST", "admin/discord/test", { webhook: input.value.trim() });
+      const res = await SB.api("POST", "admin/discord/test", { webhook: input.value.trim(), messageMode: msg.messageMode, customMessage: msg.customMessage });
       testBtn.disabled = false;
       if (!res.ok) { err.textContent = res.error || "Discord did not accept the test message."; return; }
       UI.toast("Test message sent to Discord.");
