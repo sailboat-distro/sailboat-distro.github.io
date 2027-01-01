@@ -59,3 +59,40 @@ CREATE TABLE IF NOT EXISTS payments (
   paid_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS payments_user_idx ON payments(user_id, created_at DESC);
+
+-- Staff flag for the admin area. Safe to run on existing databases.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_staff boolean NOT NULL DEFAULT false;
+
+-- Admin-only data for releases: distribution status override and internal notes.
+CREATE TABLE IF NOT EXISTS release_admin (
+  release_id text PRIMARY KEY REFERENCES releases(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT '',
+  notes text NOT NULL DEFAULT '',
+  updated_by text NOT NULL DEFAULT '',
+  updated_by_email text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Per-store delivery status set by staff.
+CREATE TABLE IF NOT EXISTS release_store_delivery (
+  release_id text NOT NULL REFERENCES releases(id) ON DELETE CASCADE,
+  store text NOT NULL,
+  status text NOT NULL DEFAULT 'pending',
+  updated_by text NOT NULL DEFAULT '',
+  updated_by_email text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (release_id, store)
+);
+
+-- History of admin changes, one list per release.
+CREATE TABLE IF NOT EXISTS admin_history (
+  id text PRIMARY KEY,
+  release_id text REFERENCES releases(id) ON DELETE CASCADE,
+  actor_id text NOT NULL DEFAULT '',
+  actor_name text NOT NULL DEFAULT '',
+  actor_email text NOT NULL DEFAULT '',
+  action text NOT NULL,
+  detail text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS admin_history_release_idx ON admin_history(release_id, created_at DESC);
