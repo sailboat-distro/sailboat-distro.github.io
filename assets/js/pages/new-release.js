@@ -159,6 +159,7 @@
     fillFields();
     bind();
     goTo(0);
+    renderMediaChecks();
     main.hidden = false;
   }
 
@@ -189,6 +190,41 @@
 
   let pendingAudioFile = null;
   let pendingCoverBlob = null;
+  let mediaState = { cover: null, audio: null };
+
+  function renderMediaChecks() {
+    const panel = $("media-check-panel");
+    if (!panel) return;
+    const coverHtml = SBMedia.renderSection("Cover art", mediaState.cover, "Pick a JPG or PNG cover. The browser checks format, size, square shape and resolution.");
+    const audioHtml = SBMedia.renderSection("Audio file", mediaState.audio, "Pick a WAV, FLAC or MP3 file. The browser checks format, sample rate, channels and length.");
+    const fails = mediaFails();
+    panel.innerHTML = '<div class="media-check-grid">' + coverHtml + audioHtml + "</div>" +
+      (fails.length
+        ? '<p class="media-summary media-summary--bad">Fix the failed checks before you submit.</p>'
+        : '<p class="hint media-summary">Hard fails block submit. Warnings only warn.</p>');
+  }
+  function mediaFails() {
+    const out = [];
+    ["cover", "audio"].forEach(function (kind) {
+      const res = mediaState[kind];
+      if (!res || res.rejected) return;
+      res.checks.forEach(function (c) {
+        if (c.status === "fail") out.push((kind === "cover" ? "Cover" : "Audio") + " " + c.name.toLowerCase() + ": " + (c.hint || c.detail) + " ");
+      });
+    });
+    return out;
+  }
+  function mediaWarnList() {
+    const out = [];
+    ["cover", "audio"].forEach(function (kind) {
+      const res = mediaState[kind];
+      if (!res) return;
+      res.checks.forEach(function (c) {
+        if (c.status !== "pass") out.push((kind === "cover" ? "Cover" : "Audio") + ": " + c.name + " — " + (c.hint || c.detail));
+      });
+    });
+    return out;
+  }
 
   function renderAudio() {
     const chip = $("audio-chip");
@@ -212,8 +248,10 @@
       draft.audioKey = "";
       draft.audioFormat = "";
       pendingAudioFile = null;
+      mediaState.audio = null;
       $("f-audio").value = "";
       renderAudio();
+      renderMediaChecks();
       UI.toast("Audio file removed.");
     });
   }
@@ -227,11 +265,13 @@
         draft.coverDataUrl = "";
         draft.coverKey = "";
         pendingCoverBlob = null;
+        mediaState.cover = null;
         $("f-cover").value = "";
         renderCover();
+        renderMediaChecks();
       });
       $("cover-hint").textContent = pendingCoverBlob
-        ? "Cover art is ready. On save it is uploaded as WebP, max 3000×3000 px."
+        ? "Cover art is ready. On save it is uploaded as WebP, max 3000×3000 px. See the checks below."
         : "Cover art is stored. Replace it any time before you submit.";
       $("cover-drop-title").textContent = "Replace cover art";
     } else {
@@ -440,6 +480,7 @@
     $("btn-submit").hidden = step !== STEPS.length - 1;
     $("btn-draft").textContent = mode === "edit" ? "Save changes" : "Save as draft";
     $("wiz-error").hidden = true;
+    if (step === 1) renderMediaChecks();
     if (step === 4) renderSplits();
     if (step === 5) renderReview();
     window.scrollTo(0, 0);
@@ -460,6 +501,7 @@
     const warns = [];
     if (!draft.audioName) warns.push("No audio file attached. This is allowed in the demo, but a real release needs a master.");
     if (!draft.coverDataUrl) warns.push("No cover uploaded. The generated cover art below will be used.");
+    mediaWarnList().forEach(function (w) { warns.push(w); });
     const storesHtml = draft.stores.length
       ? '<div class="chips">' + draft.stores.map(function (s) { return '<span class="chip">' + UI.esc(s) + "</span>"; }).join("") + "</div>"
       : '<p class="review-warn">No stores selected.</p>';
@@ -585,36 +627,53 @@
     $("f-audio").addEventListener("change", function () {
       const file = $("f-audio").files[0];
       if (!file) return;
-      if (!/\.(wav|flac|mp3|m4a|aac|ogg|aiff?)$/i.test(file.name) && !/^audio\//.test(file.type)) {
-        UI.toast("Pick an audio file: WAV, FLAC, MP3, M4A or AAC.", "error");
-        $("f-audio").value = "";
-        return;
-      }
       draft.audioName = file.name;
       draft.audioSize = file.size;
       draft.audioKey = "";
       draft.audioFormat = "";
       pendingAudioFile = file;
+      mediaState.audio = { checking: true, ok: true, checks: [] };
       renderAudio();
-      UI.toast(/\.wav$/i.test(file.name) ? "WAV attached. It will be converted to FLAC and uploaded when you save." : "Audio file attached. It will be uploaded when you save.");
+      renderMediaChecks();
+      SBMedia.checkAudio(file).then(function (res) {
+        if (pendingAudioFile !== file) return;
+        mediaState.audio = res;
+        renderMediaChecks();
+        if (!res.ok) {
+          UI.toast("Audio check failed. Read the list below and pick a different file.", "error");
+        } else {
+          UI.toast(/\.wav$/i.test(file.name) ? "WAV attached. It will be converted to FLAC and uploaded when you save." : "Audio file attached. It will be uploaded when you save.");
+        }
+      }).catch(function () {
+        if (pendingAudioFile !== file) return;
+        mediaState.audio = null;
+        renderMediaChecks();
+      });
     });
 
     $("f-cover").addEventListener("change", function () {
       const file = $("f-cover").files[0];
       if (!file) return;
-      if (!/^image\//.test(file.type)) {
-        UI.toast("Pick an image file: JPG or PNG.", "error");
+      const ext = (String(file.name).match(/\.([a-z0-9]+)$/i) || [])[1] || "";
+      const okType = /^(image\/jpeg|image\/png)$/i.test(file.type) || /^(jpe?g|png)$/i.test(ext);
+      if (!okType) {
+        mediaState.cover = Object.assign(SBMedia.checkCover(file, null), { rejected: true });
+        renderMediaChecks();
+        UI.toast("Pick a JPG or PNG image.", "error");
         $("f-cover").value = "";
         return;
       }
-      if (file.size > 12 * 1024 * 1024) {
-        UI.toast("That image is larger than 12 MB. Pick a smaller file.", "error");
+      if (file.size > 10 * 1024 * 1024) {
+        mediaState.cover = Object.assign(SBMedia.checkCover(file, null), { rejected: true });
+        renderMediaChecks();
+        UI.toast("That cover is over 10 MB. Pick a smaller file.", "error");
         $("f-cover").value = "";
         return;
       }
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = function () {
+        mediaState.cover = SBMedia.checkCover(file, { width: img.naturalWidth, height: img.naturalHeight });
         try {
           const size = 600;
           const canvas = document.createElement("canvas");
@@ -643,9 +702,13 @@
             pendingCoverBlob = blob || null;
             draft.coverKey = "";
             renderCover();
-            UI.toast(blob
-              ? "Cover art ready (" + target + "×" + target + " WebP). It uploads when you save."
-              : "Cover art added. It uploads when you save.");
+            renderMediaChecks();
+            const failed = mediaState.cover && !mediaState.cover.ok;
+            UI.toast(failed
+              ? "Cover attached, but it failed a check. Fix the list below before you submit."
+              : (blob
+                ? "Cover art ready (" + target + "×" + target + " WebP). It uploads when you save."
+                : "Cover art added. It uploads when you save."), failed ? "error" : undefined);
           };
           if (big.toBlob) {
             big.toBlob(function (blob) {
@@ -656,12 +719,16 @@
         } catch (err) {
           URL.revokeObjectURL(url);
           $("f-cover").value = "";
+          mediaState.cover = Object.assign(SBMedia.checkCover(file, null), { rejected: true });
+          renderMediaChecks();
           UI.toast("Could not read that image. Try another file.", "error");
         }
       };
       img.onerror = function () {
         URL.revokeObjectURL(url);
         $("f-cover").value = "";
+        mediaState.cover = Object.assign(SBMedia.checkCover(file, { width: 0, height: 0 }), { rejected: true });
+        renderMediaChecks();
         UI.toast("Could not read that image. Try another file.", "error");
       };
       img.src = url;
@@ -797,6 +864,14 @@
 
     $("btn-submit").addEventListener("click", async function () {
       collect();
+      const hardFails = mediaFails();
+      if (hardFails.length) {
+        if (step !== 1) goTo(1);
+        const msg = "Fix these file checks before you submit: " + hardFails.join("");
+        showStepError(1, msg);
+        UI.toast("Some file checks failed. Fix them before you submit.", "error");
+        return;
+      }
       const order = [0, 2, 3, 4];
       for (let k = 0; k < order.length; k++) {
         const s = order[k];
