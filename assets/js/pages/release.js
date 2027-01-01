@@ -173,6 +173,7 @@
               '<button type="button" class="btn btn--ink" data-act="copy-link">Copy link</button>' +
               '<a class="btn" href="' + UI.url("listen/") + "?r=" + encodeURIComponent(rel.slug || "") + '" target="_blank" rel="noopener">Open page</a>' +
             "</div>" +
+            '<div class="side-stat"><span>Pre-saves</span><strong id="pre-save-count">…</strong></div>' +
             '<p class="hint">' + (future ? "Fans can pre-save before release day." : "Share this link with fans, curators and press.") + "</p>" +
           "</div>" +
           '<div class="side-block">' +
@@ -233,6 +234,16 @@
       "</div>";
 
     bind();
+    loadPresaveCount(rel.id);
+  }
+
+  async function loadPresaveCount(id) {
+    const el = document.getElementById("pre-save-count");
+    if (!el) return;
+    const res = await SB.api("GET", "releases/" + encodeURIComponent(id) + "/presaves");
+    if (!res.ok) { el.textContent = "—"; return; }
+    const n = Number(res.count) || 0;
+    el.textContent = String(n) + (n === 1 ? " fan" : " fans");
   }
 
   function bind() {

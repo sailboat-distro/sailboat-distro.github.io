@@ -80,6 +80,7 @@
               CFG.payoutMethods.map(function (m) { return '<option value="' + UI.esc(m) + '"' + (m === (user.payoutMethod || "PayPal") ? " selected" : "") + ">" + UI.esc(m) + "</option>"; }).join("") +
             "</select></div>" +
             '<div class="field"><label class="label" for="pr-payout-email">Payout email</label><input class="input" id="pr-payout-email" type="email" value="' + UI.esc(email) + '"></div>' +
+            '<div class="field span-2"><label class="label" for="pr-payout-details">Bank details <span class="opt">For bank transfer</span></label><input class="input" id="pr-payout-details" type="text" maxlength="500" value="' + UI.esc(user.payoutDetails || "") + '" placeholder="Account name, IBAN or account number, bank name"><p class="hint">Only needed when your payout method is a bank transfer. Used for your payout request.</p></div>' +
             '<div class="field span-2"><label class="label" for="pr-bio">Short bio <span class="opt">Optional</span></label><textarea class="textarea" id="pr-bio" maxlength="400" placeholder="A sentence or two about you or your label.">' + UI.esc(user.bio || "") + "</textarea></div>" +
             '<p class="error span-2" id="pr-error" role="alert"></p>' +
             '<div class="form-actions span-2"><button type="submit" class="btn btn--red">Save changes</button><span class="hint">Changes apply right away.</span></div>' +
@@ -119,13 +120,14 @@
       const country = document.getElementById("pr-country").value;
       const payoutMethod = document.getElementById("pr-method").value;
       const payoutEmail = document.getElementById("pr-payout-email").value.trim();
+      const payoutDetails = document.getElementById("pr-payout-details").value.trim();
       const bio = document.getElementById("pr-bio").value.trim();
 
       if (name.length < 2) { err.textContent = "Enter your artist or label name."; document.getElementById("pr-name").focus(); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { err.textContent = "Enter a valid login email."; document.getElementById("pr-email").focus(); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payoutEmail)) { err.textContent = "Enter a valid payout email."; document.getElementById("pr-payout-email").focus(); return; }
 
-      const res = await SB.updateUser({ name: name, legalName: legalName, email: email, country: country, payoutMethod: payoutMethod, payoutEmail: payoutEmail, bio: bio });
+      const res = await SB.updateUser({ name: name, legalName: legalName, email: email, country: country, payoutMethod: payoutMethod, payoutEmail: payoutEmail, payoutDetails: payoutDetails, bio: bio });
       if (!res.ok) { err.textContent = res.error; return; }
       user = res.user;
       UI.init({ dash: "profile" });
