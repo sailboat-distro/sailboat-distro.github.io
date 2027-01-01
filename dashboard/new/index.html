@@ -10,6 +10,7 @@
   <meta name="description" content="Create a new release on Sailboat: track details, audio and cover, release date, stores, splits, review.">
   <link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../assets/css/style.css">
+  <link rel="stylesheet" href="../../assets/css/features.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -80,12 +81,12 @@
             <!-- STEP 1: AUDIO & COVER -->
             <div class="wiz-body" data-step="1" hidden>
               <div class="field">
-                <span class="label">Audio file <span class="opt">WAV, FLAC, MP3, M4A or AAC</span></span>
+                <span class="label">Audio file <span class="opt">WAV, FLAC or MP3</span></span>
                 <label class="drop" for="f-audio" id="audio-drop">
                   <div><strong id="audio-drop-title">Choose your master</strong><span id="audio-drop-hint">Click to pick a WAV or FLAC file. WAV is converted to FLAC on save; the raw WAV is dropped after conversion.</span></div>
                   <span class="btn btn--sm">Choose audio</span>
                 </label>
-                <input class="file-input" id="f-audio" type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.aac">
+                <input class="file-input" id="f-audio" type="file" accept=".wav,.flac,.mp3,audio/wav,audio/flac,audio/mpeg">
                 <div id="audio-chip"></div>
               </div>
               <div class="field">
@@ -102,6 +103,7 @@
                   <div class="cover-preview" id="cover-preview"></div>
                 </div>
               </div>
+              <div class="media-check-panel" id="media-check-panel" aria-live="polite"></div>
             </div>
 
             <!-- STEP 2: DETAILS -->
@@ -214,6 +216,7 @@
   <script src="../../assets/js/report.js"></script>
   <script src="../../assets/js/store.js"></script>
   <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/media-check.js"></script>
   <script src="../../assets/js/pages/new-release.js"></script>
 </body>
 </html>
