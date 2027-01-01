@@ -135,7 +135,7 @@ The demo account is a normal row in `users`: other visitors to the same demo dat
 
 ## API
 
-JSON over the same origin (local dev) or the Render URL (Pages). The session cookie `sb_session` is `HttpOnly`, `SameSite=Lax` for same-origin calls and `SameSite=None; Secure` for allowed cross-origin calls (`CORS_ORIGINS`), valid for 30 days; the database stores only its SHA-256 hash. Mutations need a session and return `401` otherwise. Errors are `{ "error": "message" }`; plan-rule failures are `422` with `errors: [{ code, message }]`.
+JSON over the same origin (local dev) or the Render URL (Pages). The session cookie `sb_session` is `HttpOnly`, `SameSite=Lax` for same-origin calls and `SameSite=None; Secure` for allowed cross-origin calls (`CORS_ORIGINS`), valid for 30 days; the database stores only its SHA-256 hash. Mutations need a session and return `401` otherwise. Errors are `{ "error": "message" }`; plan-rule failures are `422` with `errors: [{ code, message }]`. Full docs page: `/docs/api/`.
 
 | Method + path | What it does |
 | --- | --- |
@@ -174,10 +174,10 @@ The wizard and the release page check these first for quick feedback, but the **
 
 | Plan | Price | Artist keeps | Tracks per release | Releases | Label name | Extra features |
 | --- | --- | --- | --- | --- | --- | --- |
-| Free | $0 / month | 50% | 3 | 1 every 5 days | Fixed to "Sailboat" | Standard release, smart link per release |
-| Basic | $1 / month | 70% | 10 | 5 every 5 days | Fixed to "Sailboat" | Standard release, smart link per release |
-| Artist | $5 / month | 80% | Unlimited | Unlimited | Custom | Royalty splits with collaborators, smart link per release |
-| Label | $10 / month | 90% | Unlimited | Unlimited | Custom | Up to 5 artists on one account, priority review, 3 team seats, splits, smart links |
+| Free | $0 / month | 50% | 3 | 1 every 5 days | Fixed to "sailboat" | Up to 10 artists on one account, smart link per release |
+| Basic | $1 / month | 70% | 10 | 5 every 5 days | Fixed to "sailboat" | Up to 25 artists on one account, smart link per release |
+| Artist | $5 / month | 80% | Unlimited | Unlimited | Custom | Unlimited artists, royalty splits, API access, smart link per release |
+| Label | $10 / month | 90% | Unlimited | Unlimited | Custom | Unlimited artists, API access, priority review, 3 team seats, splits, smart links |
 | Label+ | $20 / month | 100% | Unlimited | Unlimited | Custom | Everything in Label, plus API access, faster payouts, playlist pitching help, dedicated support line |
 
 Change prices, limits or copy in `assets/js/config.js` (browser and server share the same file). `planMatrix[]` is the comparison table on `/plans/`. `teamSeats` and `fasterPayoutsNote` ("Payouts within 7 days") are placeholder business values that the site owner can change there. Sample royalty reports are not recalculated by plan.
@@ -200,6 +200,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 | `/listen/?r=<slug>` | Public smart link page (pre-save before release day, listen after); loads from `/api/public/release` |
 | `/tools/split-calculator/` | Royalty split calculator with "use these splits in a new release" |
 | `/promo/` | Promo kit: 6-week pitch plan, checklist, curator tips, copyable pitch email template |
+| `/docs/api/` | API documentation: base URL, auth, endpoints, plan limits and curl examples |
 | `/terms/`, `/privacy/` | Simple legal pages |
 | `/404.html` | Not found page (also used by the server for unknown paths) |
 
@@ -216,7 +217,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 ## What the site owner needs to do next
 
 1. **Create the Neon project and the Render service** (steps above) with `DATABASE_URL`.
-2. **Check the plan values** in `assets/js/config.js`. Plan changes are not connected in the dashboard; users pick a plan at sign-up.
+2. **Check the plan values** in `assets/js/config.js`. Users can change plans in the dashboard under Profile → Plan & billing (demo checkout or payment links set in `payments.links`).
 3. **Connect real store delivery** and replace the "Simulate review → go live" shortcut with real status updates.
 4. **Add Neon Object Storage credentials** to Render: create/enable an object storage bucket in the Neon project, then in Render → `sailboat-distro-backend-api` → Environment add `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (optionally `NEON_STORAGE_REGION`, `NEON_STORAGE_PUBLIC_URL`) and add a bucket CORS rule for `https://sailboat-distro.github.io` (`PUT`, `GET`, `HEAD`). Until then Render uses its temporary disk, which is lost on redeploy.
 5. **Connect payments and payouts** (checkout, provider, tax details) and store tax/payout details securely.
@@ -230,7 +231,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 - Passwords are hashed with `scrypt` and session tokens are stored hashed, but there is no password reset, email verification or plan switching.
 - Without `NEON_STORAGE_*` on Render, uploaded files live on the service's temporary disk and are lost on redeploy/restart; set the Neon storage variables for real storage.
 - Covers uploaded before the storage change (data URLs in old rows) still render; the Play master link is the only audio player.
-- Plan features that exist only as data: multiple artist profiles, team seats, API access, playlist pitching help and the dedicated support line (Label and Label+).
+- Plan features that exist only as data: multiple artist profiles, team seats, playlist pitching help and the dedicated support line. API access is shown as a feature on Artist, Label and Label+; the API itself uses the same session cookie as the site, and `/docs/api/` documents every endpoint.
 - Payout requests are stored as "processing" and never settle; the available balance drops by the requested amount.
 - Releases deleted or changed in the database by hand, or a demo database reset, are not tracked.
 - All copy, store names and plan text are written fresh for Sailboat. No real company branding, logos or text is used.
