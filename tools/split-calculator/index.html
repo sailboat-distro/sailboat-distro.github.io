@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <title>Royalty Split Calculator — Sailboat</title>
+  <meta name="description" content="Free royalty split calculator for musicians: divide any amount between collaborators and send the splits into a new Sailboat release.">
+  <link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header id="site-header"></header>
+
+  <main id="main">
+    <section class="section section--flush" style="padding:56px 0 72px">
+      <div class="container">
+        <div class="section-head" style="margin-bottom:30px">
+          <div class="eyebrow">Split calculator</div>
+          <h1 style="font-size:clamp(38px,5.2vw,68px);letter-spacing:-.05em;line-height:.96;margin:18px 0">Divide royalties before the money arrives.</h1>
+          <p>Enter an amount in USD, set each collaborator's share and see who gets what. Happy with the numbers? Send the same splits into a new release.</p>
+        </div>
+
+        <div class="calc-grid">
+          <div class="panel">
+            <div class="panel-head"><h2 class="panel-title">Who shares?</h2><span class="mono-label">Shares must total 100%</span></div>
+            <div class="field" style="max-width:280px;margin-bottom:22px">
+              <label class="label" for="calc-amount">Net royalties (USD)</label>
+              <input class="input" id="calc-amount" type="number" min="0" step="0.01" value="1000" inputmode="decimal">
+            </div>
+            <div class="split-head"><span>Name</span><span>Role</span><span>Share %</span><span></span></div>
+            <div class="split-rows" id="calc-rows"></div>
+            <div class="split-toolbar" style="margin-top:14px">
+              <div class="page-actions">
+                <button type="button" class="btn btn--sm" id="calc-add">+ Add collaborator</button>
+                <button type="button" class="btn btn--sm" id="calc-even">Even split</button>
+              </div>
+            </div>
+            <div class="split-total" id="calc-total" style="margin-top:14px"></div>
+            <div class="promo-cta">
+              <button type="button" class="btn btn--red" id="calc-use">Use these splits in a new release</button>
+              <button type="button" class="btn" id="calc-copy">Copy summary</button>
+            </div>
+            <p class="error" id="calc-error" role="alert" style="margin-top:12px"></p>
+          </div>
+
+          <div class="panel panel--soft">
+            <div class="panel-head"><h2 class="panel-title">Payout preview</h2><span class="mono-label" id="calc-amount-note"></span></div>
+            <div class="result-list" id="calc-results"></div>
+          </div>
+        </div>
+
+        <p class="section-foot">This is a planning tool. Amounts are rounded to the nearest cent and the first row takes any rounding difference. Nothing here moves money or edits a live release. Read more about splits in the <a class="link" href="../../promo/">promo kit</a>, or compare plans on the <a class="link" href="../../plans/">pricing page</a>.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <div id="toast-wrap" class="toast-wrap" aria-live="polite"></div>
+
+  <script src="../../assets/js/config.js"></script>
+  <script src="../../assets/js/plan-rules.js"></script>
+  <script src="../../assets/js/report.js"></script>
+  <script src="../../assets/js/store.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/pages/tools.js"></script>
+</body>
+</html>

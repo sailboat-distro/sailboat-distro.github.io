@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <title>Page Not Found — Sailboat</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml" id="sb-icon">
+  <link rel="stylesheet" href="/assets/css/style.css" id="sb-css">
+  <script>
+    // The site is served from the domain root (sailboat-distro.github.io), so the base path is always "/".
+    (function () {
+      var base = "/";
+      window.SB_BASE = base;
+      document.getElementById("sb-icon").href = base + "assets/img/favicon.svg";
+      document.getElementById("sb-css").href = base + "assets/css/style.css";
+    })();
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" id="sb-brand" href="/" aria-label="Sailboat home">
+        <svg class="logo-mark" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <circle cx="8.5" cy="8.5" r="3" fill="#e0362f"/>
+          <path d="M20 5.5v22.5" stroke="#0a0a0c" stroke-width="2"/>
+          <path d="M22.5 9 32.5 26h-10z" stroke="#0a0a0c" stroke-width="2"/>
+          <path d="M17.5 14 10 26h7.5z" fill="#0a0a0c"/>
+          <path d="M5 28h30l-4 6H9z" stroke="#0a0a0c" stroke-width="2"/>
+          <path d="M13 37h14" stroke="#e0362f" stroke-width="2"/>
+        </svg>
+        <span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">By Softmap</span></span>
+      </a>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="container" style="padding:72px 0 96px">
+      <div class="empty" style="padding:64px 28px">
+        <div class="eyebrow">Error 404</div>
+        <h1 style="font-size:clamp(32px,4vw,48px);letter-spacing:-.045em;line-height:1.02;margin-bottom:14px">This page drifted off course.</h1>
+        <p>The address does not match any page on Sailboat. Check the link, or head back to a known harbor.</p>
+        <a class="btn btn--red" id="sb-home" href="/">Back to home</a>
+        <a class="btn" id="sb-plans" href="/plans/">Plans</a>
+        <a class="btn" id="sb-dash" href="/dashboard/">Dashboard</a>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="margin-top:0;border-top:0;padding-top:0">
+        <span>© 2026 Softmap. Sailboat is a Softmap product. Cyntron Records is the Softmap label.</span>
+        <span>Demo build: no real payments and no real store delivery.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var b = window.SB_BASE || "/";
+      document.getElementById("sb-brand").href = b;
+      document.getElementById("sb-home").href = b;
+      document.getElementById("sb-plans").href = b + "plans/";
+      document.getElementById("sb-dash").href = b + "dashboard/";
+    })();
+  </script>
+</body>
+</html>
