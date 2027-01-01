@@ -90,7 +90,7 @@
     host.innerHTML =
       '<div class="container header-inner">' +
         '<a class="brand" href="' + url("") + '" aria-label="Sailboat home">' + LOGO_SVG +
-          '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">By Softmap</span></span>' +
+          '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">Music distribution</span></span>' +
         "</a>" +
         '<nav class="nav" id="primary-nav" aria-label="Primary">' + nav + "</nav>" +
         '<div class="header-actions">' +
@@ -144,8 +144,8 @@
         '<div class="footer-grid">' +
           '<div class="footer-brand">' +
             '<a class="brand" href="' + url("") + '" aria-label="Sailboat home">' + LOGO_SVG +
-              '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">By Softmap</span></span></a>' +
-            '<p>Music distribution for independent artists and labels. A Softmap product. Cyntron Records is the Softmap label.</p>' +
+              '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">Music distribution</span></span></a>' +
+            '<p>Music distribution for independent artists and labels.</p>' +
             '<p class="footer-demo">' + esc(CFG.brand.demoNote) + "</p>" +
           "</div>" + colHtml +
         "</div>" +
