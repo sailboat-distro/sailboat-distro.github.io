@@ -23,9 +23,10 @@
   to { opacity: 1; transform: none; }
 }
 @keyframes float-soft {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -8px; }
 }
+.mock { transition: transform .22s var(--ease-out); }
 @keyframes tag-bob {
   0%, 100% { transform: translateY(0) rotate(-1deg); }
   50% { transform: translateY(-6px) rotate(1.5deg); }
@@ -159,6 +160,172 @@
   to { transform: scaleX(1); }
 }
 
+/* ------------------------------ page entrance ----------------------------- */
+
+.site-header .header-inner { animation: header-drop .7s var(--ease-out) both; }
+@keyframes header-drop {
+  from { opacity: 0; translate: 0 -16px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+/* Soft themed glow behind the hero. */
+.hero { position: relative; isolation: isolate; }
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: -20% -12% auto;
+  height: 130%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(36% 42% at 16% 22%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 70%),
+    radial-gradient(28% 34% at 84% 10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    radial-gradient(26% 30% at 62% 72%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%);
+  animation: hero-glow 16s ease-in-out infinite alternate;
+}
+@keyframes hero-glow {
+  0% { transform: translate3d(-2%, -1%, 0) scale(1); }
+  100% { transform: translate3d(2%, 2%, 0) scale(1.08); }
+}
+
+/* Glow and slow sweep behind the call-to-action band. */
+.cta-band { position: relative; overflow: hidden; }
+.cta-band::before {
+  content: "";
+  position: absolute;
+  inset: auto -10% -60% -10%;
+  height: 120%;
+  pointer-events: none;
+  background: radial-gradient(50% 60% at 50% 100%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 70%);
+  animation: cta-glow 10s ease-in-out infinite alternate;
+}
+.cta-band .container { position: relative; z-index: 1; }
+@keyframes cta-glow {
+  from { opacity: .45; transform: translateX(-4%); }
+  to { opacity: .95; transform: translateX(4%); }
+}
+
+/* Step icons bob gently, each on its own beat. */
+.step-icon { animation: icon-bob 5.5s ease-in-out infinite; }
+.grid-lines > .step:nth-child(2) .step-icon { animation-delay: -.9s; }
+.grid-lines > .step:nth-child(3) .step-icon { animation-delay: -1.8s; }
+@keyframes icon-bob {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -4px; }
+}
+
+/* --------------------------- active nav and stats ------------------------- */
+
+.nav a.is-active::before { animation: dot-pop .4s var(--spring) both; }
+@keyframes dot-pop {
+  from { scale: 0; opacity: 0; }
+  to { scale: 1; opacity: 1; }
+}
+
+.stat-strip > div { transition: background-color .3s var(--ease); }
+.stat-strip > div:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.s-big { transition: color .25s var(--ease); }
+.stat-strip > div:hover .s-big { color: var(--accent-ink); }
+
+/* ---------------------------- arrows and hovers -------------------------- */
+
+.rel-arrow { transition: transform .35s var(--spring), color .25s var(--ease); }
+.rel-row:hover .rel-arrow { transform: translateX(5px); }
+.quick-list .arrow { transition: transform .35s var(--spring); }
+.quick-list a:hover .arrow { transform: translateX(5px); }
+.back-link { transition: background-color .2s var(--ease), color .2s var(--ease), transform .3s var(--spring); }
+.back-link:hover { transform: translateX(-3px); }
+.store-tile { transition: transform .45s var(--ease-out), box-shadow .45s var(--ease), border-color .3s var(--ease), background-color .3s var(--ease); }
+.store-tile .store-idx, .store-tile .store-name { transition: color .25s var(--ease), transform .35s var(--spring); }
+.store-tile:hover .store-idx { color: var(--accent); transform: translateX(3px); }
+.store-tile:hover .store-name { color: var(--accent-ink); }
+.panel { transition: box-shadow .45s var(--ease), border-color .3s var(--ease); }
+.panel:hover { box-shadow: var(--shadow-sm); border-color: var(--line-strong); }
+
+/* Pointer spotlight on the featured plan card. */
+.plan-card--featured { position: relative; overflow: hidden; }
+.plan-card--featured::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--accent) 45%, transparent), transparent 65%);
+  opacity: 0;
+  transition: opacity .35s var(--ease);
+}
+.plan-card--featured:hover::after { opacity: .6; }
+.plan-card--featured > * { position: relative; z-index: 1; }
+
+/* Smooth FAQ open/close where the browser supports animating auto height. */
+@supports (interpolate-size: allow-keywords) {
+  html { interpolate-size: allow-keywords; }
+  .faq-item::details-content {
+    block-size: 0;
+    overflow: hidden;
+    transition: block-size .35s var(--ease-out), content-visibility .35s allow-discrete;
+  }
+  .faq-item[open]::details-content { block-size: auto; }
+}
+
+/* ------------------------- page + theme transitions ---------------------- */
+
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: page-out .22s ease both; }
+::view-transition-new(root) { animation: page-in .42s var(--ease-out) both; }
+@keyframes page-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(10px) scale(.995); } to { opacity: 1; transform: none; } }
+
+::view-transition-old(theme) { animation: none; }
+::view-transition-new(theme) { animation: theme-reveal .65s var(--ease-out) both; }
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 40%)); }
+  to { clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 40%)); }
+}
+
+/* --------------------------- scroll progress ----------------------------- */
+
+.scroll-progress {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 120;
+  pointer-events: none;
+}
+.scroll-progress span {
+  display: block; height: 100%; transform-origin: 0 50%; transform: scaleX(0);
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 45%, #fff));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 60%, transparent);
+  transition: transform .12s linear;
+  will-change: transform;
+}
+
+/* ------------------------------ back to top ------------------------------ */
+
+.to-top {
+  position: fixed; right: 20px; bottom: 20px; z-index: 130;
+  width: 46px; height: 46px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--ink); color: var(--on-ink);
+  box-shadow: var(--shadow-md);
+  opacity: 0; transform: translateY(14px) scale(.9); pointer-events: none;
+  transition: opacity .3s var(--ease), transform .4s var(--spring), background-color .2s var(--ease);
+}
+.to-top.is-on { opacity: 1; transform: none; pointer-events: auto; }
+.to-top:hover { background: var(--accent-strong); color: #fff; transform: translateY(-3px); }
+.to-top:active { transform: scale(.94); }
+.to-top svg { width: 18px; height: 18px; }
+
+/* -------------------------------- ripples -------------------------------- */
+
+.store-btn, .icon-btn, .back-link, .header-link, .theme-opt, .theme-btn, .tab, .chip { position: relative; overflow: hidden; }
+.ripple {
+  position: absolute; border-radius: 50%; pointer-events: none;
+  background: currentColor; opacity: .3; transform: scale(0);
+  animation: ripple-out .6s ease-out forwards;
+}
+@keyframes ripple-out {
+  from { transform: scale(0); opacity: .3; }
+  to { transform: scale(1); opacity: 0; }
+}
+
 /* ------------------------------ reduced motion ---------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -166,7 +333,12 @@
   .hero-copy > *, .hero-visual, .mock, .float-tag, .stat-strip > div,
   .mock-live::before, .pill--live::before, .pill--processing::before,
   .eyebrow::before, .listen-out::before,
-  .bar, .share > span, .faq-item[open] .faq-body { animation: none !important; }
+  .bar, .share > span, .faq-item[open] .faq-body,
+  .site-header .header-inner, .hero::before, .cta-band::before, .step-icon,
+  .nav a.is-active::before, .ripple { animation: none !important; }
   .btn::after { display: none; }
-  .logo-mark, .step-icon, .faq-item summary { transition: none; }
+  .logo-mark, .step-icon, .faq-item summary, .mock, .to-top { transition: none; }
+  .scroll-progress span { transition: none; }
+  ::view-transition-old(root), ::view-transition-new(root),
+  ::view-transition-old(theme), ::view-transition-new(theme) { animation: none !important; }
 }
