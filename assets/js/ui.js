@@ -234,7 +234,7 @@
     const cols = [
       { title: "Sailboat", links: [["How it works", "#how-it-works"], ["Stores", "#stores"], ["Plans & pricing", "plans/"], ["Create account", "signup/"], ["Log in", "login/"]] },
       { title: "Dashboard", links: [["Overview", "dashboard/"], ["Releases", "dashboard/releases/"], ["New release", "dashboard/new/"], ["Royalties", "dashboard/royalties/"], ["Payouts", "dashboard/payouts/"], ["Smart links", "dashboard/links/"], ["Profile", "dashboard/profile/"]] },
-      { title: "Tools", links: [["Split calculator", "tools/split-calculator/"], ["Promo kit", "promo/"], ["Sample smart link", "listen/?r=mara-vell-night-ferry"]] },
+      { title: "Tools", links: [["Split calculator", "tools/split-calculator/"], ["Promo kit", "promo/"], ["API docs", "docs/api/"], ["Sample smart link", "listen/?r=mara-vell-night-ferry"]] },
       { title: "Legal", links: [["Terms of service", "terms/"], ["Privacy policy", "privacy/"]] }
     ];
     const colHtml = cols.map(c =>
@@ -657,7 +657,8 @@
     const perks = [];
     if (plan.splits) perks.push("Royalty splits with collaborators");
     if (plan.smartLinks) perks.push("Smart link per release");
-    if (plan.artists > 1) perks.push("Up to " + plan.artists + " artists on one account");
+    if (plan.artists == null) perks.push("Unlimited artists on one account");
+    else if (plan.artists > 1) perks.push("Up to " + plan.artists + " artists on one account");
     if (plan.priorityReview) perks.push("Priority review");
     if (plan.teamSeats > 1) perks.push(plan.teamSeats + " team seats");
     if (plan.api) perks.push("API access");
