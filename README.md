@@ -15,7 +15,7 @@ The front end picks the API base in `assets/js/config.js`: `https://sailboat-dis
 | --- | --- |
 | `server/index.js` | Node HTTP server: static files, redirects for clean URLs, API routes, cookie sessions, password hashing (`scrypt`), server-side plan rules and payout checks. Listens on `PORT` (default `3000`). |
 | `server/db.js`-style boot in `server/index.js` | Connects to `DATABASE_URL` with `pg` (SSL on for remote hosts), runs `server/schema.sql` on every boot, then seeds the demo account if it is missing and `SEED_DEMO` is not `0`. |
-| `server/schema.sql` | Tables: `users`, `sessions`, `releases`, `payouts` (safe to run again). |
+| `server/schema.sql` | Tables: `users` (with `is_staff`), `sessions`, `releases`, `payouts`, `payments`, `release_admin`, `release_store_delivery`, `admin_history` (safe to run again). |
 | `server/demo-data.js` | Demo artist *Mara Vell*, six sample releases and three payouts. Server only. |
 | `server/storage.js` | One storage module for masters and covers: Neon Object Storage (S3-compatible) when `NEON_STORAGE_*` is set, local disk (`server/.data/storage`) in dev. Presigned PUT/GET, put/get/delete/stat. |
 | `server/archive.js` | Archive pass (`npm run archive`, `POST /api/archive`): finds masters still stored as WAV, converts them to FLAC, drops the WAV and updates the release row. |
@@ -156,6 +156,13 @@ JSON over the same origin (local dev) or the Render URL (Pages). The session coo
 | `GET /api/files/cover?key=covers/...` | Public cover: `302` to the public URL / presigned GET, or disk stream in dev. |
 | `GET /api/releases/:id/audio` | Owner only: `302` to a 5-minute presigned master URL (or disk stream in dev). |
 | `POST /api/archive` | Archive pass for the signed-in user's old/taken-down releases (`{ checked, converted, savedBytes, files }`). |
+| `GET /api/admin/releases` | Staff only (`403` for everyone else): every release from every account, newest first, with account name and email, artist, title, format, track count, label, release date, plan and distribution status. |
+| `GET /api/admin/releases/:id` | Staff only: full release, account info, admin status, internal notes, per-store delivery status and history. |
+| `POST /api/admin/releases/:id/status` | Staff only: `{ status }` in `draft`, `submitted`, `in_review`, `approved`, `delivered`, `live`, `rejected`, `takedown`. Logs who changed it and when. |
+| `POST /api/admin/releases/:id/store` | Staff only: `{ store, status }` with `pending`, `delivered` or `failed`. Logs the change. |
+| `POST /api/admin/releases/:id/notes` | Staff only: `{ notes }` internal notes (up to 10,000 characters). Logs the change. |
+| `GET /api/admin/accounts` | Staff only: every account with plan, artist count, release count, joined date and staff flag. |
+| `POST /api/admin/accounts/:id/staff` | Staff only: `{ isStaff }` to turn staff access on or off. Staff cannot remove their own access (`409`). |
 
 Static files are served from the repo root. `/server/`, `/node_modules/`, dotfiles, `package*.json`, `render.yaml` and `README.md` are blocked; unknown paths return `404.html` with status `404`.
 
@@ -201,6 +208,9 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 | `/tools/split-calculator/` | Royalty split calculator with "use these splits in a new release" |
 | `/promo/` | Promo kit: 6-week pitch plan, checklist, curator tips, copyable pitch email template |
 | `/docs/api/` | API documentation: base URL, auth, endpoints, plan limits and curl examples |
+| `/admin/` | Staff only: every release from every account, with status counts, search, filters and sort |
+| `/admin/release/?id=...` | Staff only: release detail with tracks, artwork, UPC/ISRC, YouTube credit, per-store delivery, internal notes and history |
+| `/admin/accounts/` | Staff only: every account with plan, artist count, release count, joined date and staff toggle |
 | `/terms/`, `/privacy/` | Simple legal pages |
 | `/404.html` | Not found page (also used by the server for unknown paths) |
 
@@ -224,6 +234,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 6. **Add rate limiting and password reset / email verification** before any public launch; the demo has neither.
 7. **Update the legal pages** with the real company details and a lawyer's review before going live.
 8. **Replace demo contact details**: the support email in `config.js` (`hello@sailboat-distro.github.io`), and the demo wording on the smart link page if a real smart-link domain is used.
+9. **Make staff accounts**: staff access is the `is_staff` flag on a user. After the first staff deploy, open the Neon SQL editor and run `UPDATE users SET is_staff = true WHERE email = 'you@example.com';` for your own account. Sign in and open `/admin/`; from `/admin/accounts/` you can turn staff access on or off for other accounts. Staff never see the admin link and admin routes return `403` until the flag is set.
 
 ## Known demo limits
 
@@ -233,5 +244,6 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 - Covers uploaded before the storage change (data URLs in old rows) still render; the Play master link is the only audio player.
 - Plan features that exist only as data: multiple artist profiles, team seats, playlist pitching help and the dedicated support line. API access is shown as a feature on Artist, Label and Label+; the API itself uses the same session cookie as the site, and `/docs/api/` documents every endpoint.
 - Payout requests are stored as "processing" and never settle; the available balance drops by the requested amount.
+- Staff access is one boolean flag (`users.is_staff`). Release status, per-store delivery and internal notes are kept in the sailboat database and do not call any store or distributor API; staff update them by hand after delivering in the store dashboard. Only release changes have a history list; staff toggles do not.
 - Releases deleted or changed in the database by hand, or a demo database reset, are not tracked.
 - All copy, store names and plan text are written fresh for Sailboat. No real company branding, logos or text is used.
