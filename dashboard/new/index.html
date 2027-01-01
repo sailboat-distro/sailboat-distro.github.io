@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en" data-root="../../">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,100..900&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <title>New Release — Sailboat</title>
+  <meta name="description" content="Create a new release on Sailboat: track details, audio and cover, release date, stores, splits, review.">
+  <link rel="icon" href="../../assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/css/style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header id="site-header"></header>
+  <div id="dash-nav"></div>
+
+  <main id="main" class="dash-main" hidden>
+    <div class="container">
+      <div class="page-head">
+        <div>
+          <div class="eyebrow">New release</div>
+          <h1 id="wiz-title">Create a release</h1>
+          <p class="page-sub" id="wiz-sub">Six short steps: track, audio and cover, details, stores, splits, review. Save a draft at any time.</p>
+        </div>
+        <div class="page-actions"><a class="btn" href="../releases/">Cancel</a></div>
+      </div>
+
+      <div id="wiz-notice"></div>
+      <div class="plan-context" id="wiz-plan"></div>
+
+      <div class="wizard">
+        <ol class="wiz-steps" id="wiz-steps" aria-label="Release steps"></ol>
+
+        <div class="wiz-panel">
+          <div class="wiz-kicker" id="wiz-kicker"></div>
+          <h2 id="wiz-heading"></h2>
+          <p class="wiz-desc" id="wiz-desc"></p>
+
+          <form id="wiz-form" novalidate autocomplete="off">
+            <!-- STEP 0: TRACK -->
+            <div class="wiz-body" data-step="0">
+              <div class="form-grid">
+                <div class="field">
+                  <label class="label" for="f-artist">Artist name</label>
+                  <input class="input" id="f-artist" type="text" maxlength="80" required>
+                  <p class="error" id="e-artist"></p>
+                </div>
+                <div class="field">
+                  <label class="label" for="f-title">Track 1 title <span class="opt">Main track</span></label>
+                  <input class="input" id="f-title" type="text" maxlength="120" placeholder="e.g. Night Ferry" required>
+                  <p class="error" id="e-title"></p>
+                </div>
+                <div class="field">
+                  <label class="label" for="f-featuring">Featuring artists <span class="opt">Optional</span></label>
+                  <input class="input" id="f-featuring" type="text" maxlength="140" placeholder="Separate names with commas">
+                  <p class="hint">Featured artists appear on the title line in stores and on your smart link page.</p>
+                </div>
+                <div class="field">
+                  <label class="label" for="f-genre">Genre</label>
+                  <select class="select" id="f-genre" required></select>
+                  <p class="error" id="e-genre"></p>
+                </div>
+                <div class="field span-2">
+                  <div class="track-top">
+                    <span class="label" style="margin:0">More tracks on this release <span class="opt">Optional</span></span>
+                    <span class="mono-label" id="track-count"></span>
+                  </div>
+                  <div class="track-rows" id="extra-tracks"></div>
+                  <div class="split-toolbar">
+                    <button type="button" class="btn btn--sm" id="track-add">+ Add track</button>
+                    <span class="hint" id="track-limit-hint"></span>
+                  </div>
+                  <p class="error" id="e-tracks"></p>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP 1: AUDIO & COVER -->
+            <div class="wiz-body" data-step="1" hidden>
+              <div class="field">
+                <span class="label">Audio file <span class="opt">WAV, FLAC, MP3, M4A or AAC</span></span>
+                <label class="drop" for="f-audio" id="audio-drop">
+                  <div><strong id="audio-drop-title">Choose your master</strong><span id="audio-drop-hint">Click to pick a WAV or FLAC file. WAV is converted to FLAC on save; the raw WAV is dropped after conversion.</span></div>
+                  <span class="btn btn--sm">Choose audio</span>
+                </label>
+                <input class="file-input" id="f-audio" type="file" accept="audio/*,.wav,.flac,.mp3,.m4a,.aac">
+                <div id="audio-chip"></div>
+              </div>
+              <div class="field">
+                <span class="label">Cover art <span class="opt">JPG or PNG · square · 3000 × 3000 recommended</span></span>
+                <div class="upload-grid">
+                  <div>
+                    <label class="drop" for="f-cover" id="cover-drop">
+                      <div><strong id="cover-drop-title">Upload cover art</strong><span>Click to pick an image. It is converted to WebP (max 3000 × 3000) and uploaded when you save.</span></div>
+                      <span class="btn btn--sm">Choose image</span>
+                    </label>
+                    <input class="file-input" id="f-cover" type="file" accept="image/*">
+                    <p class="hint" id="cover-hint" style="margin-top:10px">No cover yet? We will use generated demo art until you upload one.</p>
+                  </div>
+                  <div class="cover-preview" id="cover-preview"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP 2: DETAILS -->
+            <div class="wiz-body" data-step="2" hidden>
+              <div class="form-grid">
+                <div class="field">
+                  <label class="label" for="f-date">Release date</label>
+                  <input class="input" id="f-date" type="date" required>
+                  <p class="hint" id="date-hint"></p>
+                  <p class="error" id="e-date"></p>
+                </div>
+                <div class="field">
+                  <span class="label">Content</span>
+                  <label class="check" style="min-height:46px"><input type="checkbox" id="f-explicit"> Contains explicit lyrics</label>
+                </div>
+                <div class="field span-2">
+                  <label class="label" for="f-lyrics">Lyrics <span class="opt">Optional</span></label>
+                  <textarea class="textarea textarea--tall" id="f-lyrics" placeholder="Paste your lyrics here. Stores and your smart link page can show them."></textarea>
+                </div>
+                <div class="field">
+                  <label class="label" for="f-label">Label line</label>
+                  <input class="input" id="f-label" type="text" maxlength="160" aria-describedby="label-hint">
+                  <p class="hint" id="label-hint"></p>
+                  <p class="error" id="e-label"></p>
+                </div>
+                <div class="field">
+                  <label class="label" for="f-copyright">Copyright line</label>
+                  <input class="input" id="f-copyright" type="text" maxlength="160">
+                  <p class="error" id="e-copyright"></p>
+                </div>
+                <div class="field">
+                  <label class="label" for="f-upc">UPC <span class="opt">12 digits · optional</span></label>
+                  <div class="input-group">
+                    <input class="input mono" id="f-upc" type="text" inputmode="numeric" maxlength="14" placeholder="Leave empty to auto-generate">
+                    <button type="button" class="btn" id="btn-upc">Generate</button>
+                  </div>
+                  <p class="hint">A dummy UPC is generated for you when you submit if this is empty.</p>
+                  <p class="error" id="e-upc"></p>
+                </div>
+                <div class="field">
+                  <label class="label" for="f-isrc">ISRC <span class="opt">Optional</span></label>
+                  <div class="input-group">
+                    <input class="input mono" id="f-isrc" type="text" maxlength="18" placeholder="Leave empty to auto-generate">
+                    <button type="button" class="btn" id="btn-isrc">Generate</button>
+                  </div>
+                  <p class="hint">A dummy ISRC is generated for you when you submit if this is empty.</p>
+                  <p class="error" id="e-isrc"></p>
+                </div>
+              </div>
+            </div>
+
+            <!-- STEP 3: STORES -->
+            <div class="wiz-body" data-step="3" hidden>
+              <div class="toolbar" style="margin-bottom:0">
+                <p class="hint" style="max-width:48ch;margin:0">Pick every store you want this release delivered to. All stores are included on every plan.</p>
+                <div class="page-actions">
+                  <button type="button" class="btn btn--sm" id="stores-all">Select all</button>
+                  <button type="button" class="btn btn--sm" id="stores-none">Clear</button>
+                </div>
+              </div>
+              <div class="store-checks" id="store-checks"></div>
+              <p class="error" id="e-stores"></p>
+            </div>
+
+            <!-- STEP 4: SPLITS -->
+            <div class="wiz-body" data-step="4" hidden>
+              <div class="plan-lock" id="splits-lock" hidden></div>
+              <p class="hint" style="margin:0">List everyone who should share the royalties and their percentage. The total must be exactly 100%.</p>
+              <div class="split-head"><span>Name</span><span>Role</span><span>Share %</span><span></span></div>
+              <div class="split-rows" id="split-rows"></div>
+              <div class="split-toolbar">
+                <div class="page-actions">
+                  <button type="button" class="btn btn--sm" id="split-add">+ Add collaborator</button>
+                  <button type="button" class="btn btn--sm" id="split-feat" hidden></button>
+                  <button type="button" class="btn btn--sm" id="split-even">Even split</button>
+                </div>
+              </div>
+              <div class="split-total" id="split-total"></div>
+              <p class="error" id="e-splits"></p>
+            </div>
+
+            <!-- STEP 5: REVIEW -->
+            <div class="wiz-body" data-step="5" hidden>
+              <div id="review-box"></div>
+              <label class="check"><input type="checkbox" id="f-confirm"> I own or control the rights to this recording and I am allowed to distribute it.</label>
+              <p class="error" id="e-confirm"></p>
+            </div>
+          </form>
+
+          <div class="wiz-error error" id="wiz-error" role="alert" hidden></div>
+
+          <div class="wiz-actions">
+            <button type="button" class="btn" id="btn-draft">Save as draft</button>
+            <div class="wiz-actions-right">
+              <button type="button" class="btn" id="btn-back">← Back</button>
+              <button type="button" class="btn btn--ink" id="btn-next">Continue →</button>
+              <button type="button" class="btn btn--red" id="btn-submit" hidden>Submit for review</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <div id="toast-wrap" class="toast-wrap" aria-live="polite"></div>
+
+  <script src="../../assets/js/config.js"></script>
+  <script src="../../assets/js/plan-rules.js"></script>
+  <script src="../../assets/js/report.js"></script>
+  <script src="../../assets/js/store.js"></script>
+  <script src="../../assets/js/ui.js"></script>
+  <script src="../../assets/js/pages/new-release.js"></script>
+</body>
+</html>
