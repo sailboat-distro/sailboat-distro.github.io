@@ -31,3 +31,14 @@ services:
         value: us-east-1
       - key: NEON_STORAGE_PUBLIC_URL
         sync: false
+      # Email notices (optional). Without SMTP_HOST, SMTP_USER and SMTP_PASS, mail is skipped and logged.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        value: hello@sailboat-distro.github.io
