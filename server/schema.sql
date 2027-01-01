@@ -47,3 +47,15 @@ CREATE TABLE IF NOT EXISTS payouts (
   note text NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS payouts_user_idx ON payouts(user_id, date DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan text NOT NULL,
+  amount numeric(12, 2) NOT NULL CHECK (amount >= 0),
+  status text NOT NULL DEFAULT 'pending',
+  provider text NOT NULL DEFAULT 'demo',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  paid_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS payments_user_idx ON payments(user_id, created_at DESC);
