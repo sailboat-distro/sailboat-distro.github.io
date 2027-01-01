@@ -25,6 +25,8 @@ module.exports = function createFinance(deps) {
   const fail = deps.fail;
   const sessionUser = deps.sessionUser;
   const mail = deps.mail;
+  const discord = deps.discord;
+  const siteUrl = String(deps.siteUrl || CFG.siteUrl || "").replace(/\/$/, "");
   const todayISO = deps.todayISO || function () { return new Date().toISOString().slice(0, 10); };
 
   function normStatus(s) { return s === "processing" ? "pending" : String(s || "pending"); }
@@ -97,6 +99,9 @@ module.exports = function createFinance(deps) {
       "INSERT INTO payouts (id, user_id, date, amount, method, status, note) VALUES ($1, $2, $3, $4, $5, $6, $7)",
       [rec.id, rec.userId, rec.date, rec.amount, rec.method, rec.status, rec.note]
     );
+    if (discord) {
+      await discord.send("Payout requested: $" + rec.amount.toFixed(2) + " by " + (user.name || user.email || "artist") + " via " + rec.method + " — " + siteUrl + "/admin/payouts/");
+    }
     sendJson(res, 201, { payout: Object.assign({ accountName: user.name || "", accountEmail: user.email || "" }, rec) });
   }
 

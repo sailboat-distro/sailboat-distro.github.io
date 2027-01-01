@@ -9,7 +9,9 @@ module.exports = function createAdmin(deps) {
   const sendJson = deps.sendJson;
   const fail = deps.fail;
   const sessionUser = deps.sessionUser;
-  const mail = deps.mail; 
+  const mail = deps.mail;
+  const discord = deps.discord;
+  const siteUrl = String(deps.siteUrl || CFG.siteUrl || "").replace(/\/$/, "");
 
 const ADMIN_STATUSES = ["draft", "submitted", "in_review", "approved", "delivered", "live", "rejected", "takedown"];
 const ADMIN_STATUS_LABELS = { draft: "Draft", submitted: "Submitted", in_review: "In review", approved: "Approved", delivered: "Delivered", live: "Live", rejected: "Rejected", takedown: "Takedown" };
@@ -162,8 +164,11 @@ async function handleAdminReleaseStatus(req, res, id) {
     live: { subject: "Your release is live", line: "is now live." },
     rejected: { subject: "Your release was rejected", line: "was rejected in review. Check the release page in your dashboard and reply to this email if you have questions." }
   }[status];
+  const doc = r.rows[0].data || {};
+  if (discord && (status === "approved" || status === "live" || status === "rejected")) {
+    await discord.send("Release " + status + ": \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " — " + siteUrl + "/admin/release/?id=" + encodeURIComponent(id));
+  }
   if (notice && r.rows[0].owner_email) {
-    const doc = r.rows[0].data || {};
     await mail.send({
       to: r.rows[0].owner_email,
       subject: notice.subject,
