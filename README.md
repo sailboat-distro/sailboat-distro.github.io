@@ -15,14 +15,12 @@ The front end sets the API base in `assets/js/config.js`: every host (including 
 | --- | --- |
 | `server/index.js` | Node HTTP server: static files, redirects for clean URLs, API routes, cookie sessions, password hashing (`scrypt`), server-side plan rules and payout checks. Listens on `PORT` (default `3000`). |
 | `server/db.js`-style boot in `server/index.js` | Connects to `DATABASE_URL` with `pg` (SSL on for remote hosts), runs `server/schema.sql` on every boot, then seeds the demo account if it is missing and `SEED_DEMO` is not `0`. |
-| `server/schema.sql` | Tables: `users` (with `is_staff`, `payout_details`), `sessions`, `releases`, `payouts`, `payments`, `release_admin`, `release_store_delivery`, `admin_history` (with `payout_id`), `release_earnings`, `presaves`, `app_settings`, `promo_requests` (safe to run again). |
+| `server/schema.sql` | Tables: `users` (with `is_staff`, `payout_details`), `sessions`, `releases`, `payouts`, `payments`, `release_admin`, `release_store_delivery`, `admin_history` (with `payout_id`), `release_earnings`, `presaves` (safe to run again). |
 | `server/finance.js` | Payout requests and balances from monthly `release_earnings`, plus staff payout and earnings routes. |
 | `server/presaves.js` | Smart link pre-saves: public email save and owner pre-save count. |
 | `server/mail.js` | Small SMTP client (no dependencies) for release and payout emails. Skips and logs when SMTP env vars are missing. Never throws. |
-| `server/discord.js` | Staff Discord webhook setting (`GET/POST /api/admin/settings`, `POST /api/admin/discord/test`) and alert sender. Skips and logs when no webhook is set. Never throws. |
-| `server/promo.js` | Promo requests: artist create (`POST /api/releases/:id/promo`) and staff list/update (`GET /api/admin/promo`, `POST /api/admin/promo/:id`). |
 | `assets/js/media-check.js` | Browser checks for cover art and WAV/FLAC/MP3 audio files in the release wizard. |
-| `assets/css/features.css` | Styles for pre-save countdown, media checks, payout and finance admin, and promo requests. |
+| `assets/css/features.css` | Styles for pre-save countdown, media checks, payout and finance admin. |
 | `server/demo-data.js` | Demo artist *Mara Vell*, six sample releases and three payouts. Server only. |
 | `server/storage.js` | One storage module for masters and covers: Neon Object Storage (S3-compatible) when `NEON_STORAGE_*` is set, local disk (`server/.data/storage`) in dev. Presigned PUT/GET, put/get/delete/stat. |
 | `server/archive.js` | Archive pass (`npm run archive`, `POST /api/archive`): finds masters still stored as WAV, converts them to FLAC, drops the WAV and updates the release row. |
@@ -72,7 +70,7 @@ Copy `.env.example` to `.env` for local development. `.env` is ignored by git.
 
    The repo has a `package-lock.json`, a `build` script that is a no-op (exit 0) and a `start` script (`node server/index.js`). So `npm install --omit=dev`, `npm ci`, `npm run build` and `npm start` all succeed. If the Render service already exists, open **Settings → Build & Deploy** and set the build command to `npm install --omit=dev` and the start command to `npm start`.
 
-   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `SEED_DEMO=1`, `CORS_ORIGINS=https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io`, `SITE_URL=https://sailboat.us.ci`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them). For email notices add `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and optionally `SMTP_PORT` (default `587`) and `MAIL_FROM` (default `hello@sailboat-distro.github.io`). Without them, mail is skipped and logged and requests still work.
+   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `SEED_DEMO=1`, `CORS_ORIGINS=https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them). For email notices add `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and optionally `SMTP_PORT` (default `587`) and `MAIL_FROM` (default `hello@sailboat-distro.github.io`). Without them, mail is skipped and logged and requests still work.
 4. When Render asks for the `DATABASE_URL` environment variable, paste the Neon pooled connection string. Keep `SEED_DEMO=1` to get the demo artist.
 5. **Deploy**. When the deploy is live, open the service URL. `/api/health` should show `{"ok":true,"db":"up"}`.
 
@@ -87,7 +85,7 @@ Notes about the free tiers:
 ## GitHub Pages + Render
 
 - **Static site:** push to `sailboat-distro/sailboat-distro.github.io` (branch `main`). GitHub Pages serves the repo root at `https://sailboat.us.ci/` (and `https://sailboat-distro.github.io/`), so all paths and the 404 page marker are `/` (no `/sailboat/` prefix). `404.html` is picked up by Pages automatically; `.nojekyll` keeps files starting with `_` from being ignored. Add `https://sailboat.us.ci` to the Render `CORS_ORIGINS` variable.
-- **API:** the Render web service `sailboat-distro-backend-api` runs `server/index.js` from the same repo. Set `DATABASE_URL` (Neon pooled), `SEED_DEMO=1`, `CORS_ORIGINS`, `SITE_URL`, and the `NEON_STORAGE_*` values in the Render dashboard → Environment, then deploy. Check `https://sailboat-distro-backend-api.onrender.com/api/health`.
+- **API:** the Render web service `sailboat-distro-backend-api` runs `server/index.js` from the same repo. Set `DATABASE_URL` (Neon pooled), `SEED_DEMO=1`, `CORS_ORIGINS`, and the `NEON_STORAGE_*` values in the Render dashboard → Environment, then deploy. Check `https://sailboat-distro-backend-api.onrender.com/api/health`.
 - The Pages origin calls the Render API cross-origin with `credentials: "include"`. The server answers `OPTIONS` preflight and allows the origin in `CORS_ORIGINS` with `Access-Control-Allow-Credentials: true` and `SameSite=None; Secure` cookies.
 - **Neon Object Storage bucket CORS:** the browser uploads straight to the bucket with a presigned PUT URL, so the bucket needs a CORS rule allowing `PUT` (and `GET`, `HEAD`) from `https://sailboat.us.ci` and `https://sailboat-distro.github.io` with headers `*` (or at least `Content-Type`). Covers are read through the API, so `GET` is optional for the browser.
 
@@ -167,7 +165,6 @@ JSON over the same origin (local dev) or the Render URL (Pages). The session coo
 | `GET /api/public/release?slug=` | Public smart link data (no emails, splits or private fields). Drafts return `{ "release": null }`. Includes `coverKey` when a cover is stored and `presaveCount`. |
 | `POST /api/public/presave` | `{ slug, email }`. Saves one pre-save per email and release while the release date is in the future; returns `{ ok, added, count }`. |
 | `GET /api/releases/:id/presaves` | Owner only: `{ count }` of pre-saves for the release. |
-| `POST /api/releases/:id/promo` | Owner only: `{ type, note, budget }` with type `playlist pitch`, `sped-up edit`, `cover artwork` or `other`. Emails staff and sends a Discord alert. |
 | `POST /api/uploads/init` | `{ kind: "audio" \| "cover", filename, contentType, size }` → `{ key, mode, uploadUrl, method, headers, expiresIn }`. Presigned PUT to Neon storage, or a one-time disk URL in dev. |
 | `PUT /api/uploads/put?token=` | Dev disk fallback only: raw body upload for the one-time token. |
 | `POST /api/uploads/complete` | `{ key, kind, filename }` → converts WAV → FLAC (drops the WAV) and returns `{ file: { key, format, size, originalSize, converted, name } }`. |
@@ -186,9 +183,10 @@ JSON over the same origin (local dev) or the Render URL (Pages). The session coo
 | `POST /api/admin/earnings/import` | Staff only: `{ csv }` with rows `release_id,month,amount`. Returns `{ imported, skipped, errors }`. |
 | `GET /api/admin/accounts` | Staff only: every account with plan, artist count, release count, joined date and staff flag. |
 | `POST /api/admin/accounts/:id/staff` | Staff only: `{ isStaff }` to turn staff access on or off. Staff cannot remove their own access (`409`). |
-| `GET /api/admin/settings` | Staff only: `{ discordWebhook, configured, siteUrl }`. |
-| `POST /api/admin/settings` | Staff only: `{ discordWebhook }` saves or clears the Discord webhook URL. |
-| `POST /api/admin/discord/test` | Staff only: sends a test message to the saved (or supplied) webhook. `502` if Discord rejects it. |
+| `GET /api/admin/settings` | Staff only: `{ discordWebhook, messageMode, customMessage, configured, siteUrl }`. |
+| `POST /api/admin/settings` | Staff only: `{ discordWebhook, messageMode, customMessage }`. `messageMode` is `default` (built-in alerts) or `custom` (posts `customMessage` instead). Saves or clears the Discord webhook URL. |
+| `POST /api/admin/discord/test` | Staff only: sends a test message to the saved (or supplied) webhook, using the saved or supplied `messageMode` and `customMessage`. `502` if Discord rejects it. |
+| `POST /api/releases/:id/promo` | Owner only: `{ type, note, budget }` with type `playlist pitch`, `sped-up edit`, `cover artwork` or `other`. Emails staff and sends a Discord alert. |
 | `GET /api/admin/promo` | Staff only: all promo requests with account, release, type, note, budget and status. |
 | `POST /api/admin/promo/:id` | Staff only: `{ status, staffNote }` with status `new`, `in_progress`, `done` or `rejected`. |
 
@@ -236,7 +234,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 | `/tools/split-calculator/` | Royalty split calculator with "use these splits in a new release" |
 | `/promo/` | Promo kit: 6-week pitch plan, checklist, curator tips, copyable pitch email template |
 | `/docs/api/` | API documentation: base URL, auth, endpoints, plan limits and curl examples |
-| `/admin/` | Staff only: every release from every account, with status counts, search, filters and sort; also the Discord webhook setting and test button |
+| `/admin/` | Staff only: every release from every account, with status counts, search, filters and sort |
 | `/admin/release/?id=...` | Staff only: release detail with tracks, artwork, UPC/ISRC, YouTube credit, per-store delivery, internal notes and history |
 | `/admin/payouts/` | Staff only: every payout request with account, amount, method, date and status; buttons to mark paid or rejected, plus payout history |
 | `/admin/earnings/` | Staff only: enter or CSV-import a monthly earnings figure per release |
@@ -256,7 +254,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 - After you submit a release in the wizard it goes to **in review**. On the release page, **Simulate review → go live** marks it live. Live releases can be taken down and relisted; drafts can be edited or deleted.
 - The public smart link page reads releases by slug from the database. Drafts are hidden. Releases in review with a future date show a pre-save page with an email form and countdown. Taken-down releases show a "no longer available" message.
 - Email notices are sent for release submitted, approved, live or rejected, and for a paid payout. They are plain text and use the SMTP variables above. With no SMTP variables, the server logs `[mail] skipped` and continues normally.
-- Discord alerts are sent from the staff webhook set at `/admin/`. Alerts cover release submitted/approved/live/rejected, payout requested, new account signup and new promo requests. With no webhook, the server logs `[discord] skipped` and requests continue normally.
+- Discord alerts are sent from the staff webhook set at `/admin/`. Alerts cover release submitted/approved/live/rejected, payout requested, new account signup and new promo requests. In the default state each alert posts its built-in message. In the custom message state every alert posts the staff custom message instead (up to 1000 characters). With no webhook, the server logs `[discord] skipped` and requests continue normally.
 - Promo requests are saved from the release page (Request promo) and managed on `/admin/promo/`. New requests email every staff account and send a Discord alert.
 
 ## What the site owner needs to do next
@@ -264,7 +262,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 1. **Create the Neon project and the Render service** (steps above) with `DATABASE_URL`.
 2. **Check the plan values** in `assets/js/config.js`. Users can change plans in the dashboard under Profile → Plan & billing (demo checkout or payment links set in `payments.links`).
 3. **Connect real store delivery** and replace the "Simulate review → go live" shortcut with real status updates.
-4. **Add Neon Object Storage credentials** to Render: create/enable an object storage bucket in the Neon project, then in Render → `sailboat-distro-backend-api` → Environment add `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (optionally `NEON_STORAGE_REGION`, `NEON_STORAGE_PUBLIC_URL`) and add a bucket CORS rule for `https://sailboat.us.ci` and `https://sailboat-distro.github.io` (`PUT`, `GET`, `HEAD`). Until then Render uses its temporary disk, which is lost on redeploy.
+4. **Add Neon Object Storage credentials** to Render: create/enable an object storage bucket in the Neon project, then in Render → `sailboat-distro-backend-api` → Environment add `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (optionally `NEON_STORAGE_REGION`, `NEON_STORAGE_PUBLIC_URL`) and add a bucket CORS rule for `https://sailboat-distro.github.io` (`PUT`, `GET`, `HEAD`). Until then Render uses its temporary disk, which is lost on redeploy.
 5. **Connect payments and payouts** (checkout, provider, tax details) and store tax/payout details securely. Until real sales reports arrive, enter monthly artist earnings by hand or CSV on `/admin/earnings/`; balances and payout checks use those figures.
 6. **Add `https://sailboat.us.ci` to `CORS_ORIGINS`** (and `SITE_URL=https://sailboat.us.ci`) on Render, and add a Neon storage bucket CORS rule for `https://sailboat.us.ci` so browser uploads work on the custom domain.
 7. **Set the Discord webhook** at `/admin/` so staff alerts send, then press **Send test message**.
