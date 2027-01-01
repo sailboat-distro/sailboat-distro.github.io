@@ -105,6 +105,20 @@
           </table>
         </div>
 
+        <h3 style="margin:0 0 12px;font-size:1.15rem">Public catalogue (no login)</h3>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET</code></td><td><code>/api/public/catalogue</code></td><td>Live releases only, newest release date first. Query: <code>limit</code> (1–100, default 50), <code>offset</code>, <code>artist</code> (exact artist name, not case sensitive). Each item has <code>id</code>, <code>slug</code>, <code>title</code>, <code>artist</code>, <code>label</code>, <code>genre</code>, <code>releaseDate</code>, <code>coverUrl</code>, <code>smartLink</code>, <code>storesCount</code> and <code>trackCount</code>.</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/public/catalogue/:slug</code></td><td>One live release with <code>tracks</code> (<code>title</code>, plus <code>duration</code> when stored and <code>isrc</code> when set), <code>credits</code> and the smart link <code>smartLink</code>. Returns <code>404</code> when the release is not live.</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/public/plans</code></td><td>The five plans from <code>assets/js/config.js</code>: <code>name</code>, <code>price</code>, <code>royaltyShare</code>, <code>trackLimit</code>, <code>releaseLimit</code>, <code>releaseWindowDays</code>, <code>artistLimit</code>, <code>releaseLeadDays</code> and <code>features</code>. A <code>null</code> limit means unlimited.</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/public/stats</code></td><td>Small counts only: <code>liveReleases</code>, <code>artists</code> (artists with at least one live release) and <code>stores</code> (number of stores we deliver to).</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint" style="margin:-8px 0 24px">These four routes need no cookie and no login. Responses are cached for 60 seconds (<code>Cache-Control: public, max-age=60</code>). CORS allows <code>https://cyntron-records.github.io</code> on preflight and on responses. Drafts, releases in review, taken-down releases and internal data are never returned.</p>
+
         <h3 style="margin:0 0 12px;font-size:1.15rem">Account</h3>
         <div class="table-wrap" style="margin-bottom:24px">
           <table class="table">
@@ -201,6 +215,36 @@
 #   "url": "https://...", "requested": true }</pre>
             <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-billing">Copy</button></div>
             <p class="hint" style="margin-top:10px">When <code>payments.links</code> has a link for the plan, <code>url</code> is that link and the buyer pays there. In every case the plan request waits for staff. Staff confirm the payment and activate the plan in <code>/admin/plans/</code>.</p>
+          </div>
+        </div>
+        <div class="promo-grid" style="margin-top:24px">
+          <div>
+            <div class="panel-head"><h2 class="panel-title">Use it from your own site</h2></div>
+<pre class="code-block" id="ex-public">// From https://cyntron-records.github.io (another origin).
+// No cookie and no API key are needed.
+const res = await fetch(
+  "https://sailboat-distro-backend-api.onrender.com/api/public/catalogue?limit=12"
+);
+const { total, releases } = await res.json();
+for (const rel of releases) {
+  console.log(rel.title, rel.artist, rel.coverUrl, rel.smartLink);
+}
+
+// One release with tracks and credits
+const one = await fetch(
+  "https://sailboat-distro-backend-api.onrender.com/api/public/catalogue/" +
+    encodeURIComponent(releases[0].slug)
+).then((r) => r.json());
+
+// Plans and counts
+const plans = await fetch(
+  "https://sailboat-distro-backend-api.onrender.com/api/public/plans"
+).then((r) => r.json());
+const stats = await fetch(
+  "https://sailboat-distro-backend-api.onrender.com/api/public/stats"
+).then((r) => r.json());</pre>
+            <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-public">Copy</button></div>
+            <p class="hint" style="margin-top:10px">The API allows <code>https://cyntron-records.github.io</code> in CORS on all four routes, so the browser calls work without a cookie or a preflight error. Responses are cached for 60 seconds.</p>
           </div>
         </div>
       </div>

@@ -121,12 +121,12 @@ function newISRC() {
   return "QZ-SLB-" + yy + "-" + String(Math.floor(Math.random() * 100000)).padStart(5, "0");
 }
 
-function sendJson(res, status, obj) {
+function sendJson(res, status, obj, cacheControl) {
   const body = JSON.stringify(obj);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(body),
-    "Cache-Control": "no-store",
+    "Cache-Control": cacheControl || "no-store",
     "X-Content-Type-Options": "nosniff"
   });
   res.end(body);
@@ -560,6 +560,203 @@ async function handlePublicRelease(req, res, query) {
   });
 }
 
+/* --------------------------- public catalogue ---------------------------- */
+
+// Public read-only routes for other sites (for example https://cyntron-records.github.io).
+// No cookie and no login. Responses are cached for about 60 seconds in memory and in HTTP headers.
+const PUBLIC_CACHE_MS = 60 * 1000;
+const PUBLIC_CACHE_MAX = 200;
+const PUBLIC_CACHE_CONTROL = "public, max-age=60";
+const publicCache = new Map();
+
+function publicCacheGet(key) {
+  const hit = publicCache.get(key);
+  if (hit && Date.now() - hit.at < PUBLIC_CACHE_MS) return hit.body;
+  if (hit) publicCache.delete(key);
+  return null;
+}
+function publicCachePut(key, body) {
+  if (publicCache.size >= PUBLIC_CACHE_MAX) publicCache.clear();
+  publicCache.set(key, { at: Date.now(), body: body });
+}
+function requestBaseUrl(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() || (req.socket && req.socket.encrypted ? "https" : "http");
+  const host = String(req.headers.host || "").trim();
+  return host ? proto + "://" + host : "";
+}
+function catalogueCoverUrl(req, rel) {
+  const key = String(rel.coverKey || "");
+  if (/^covers\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(key)) {
+    const pub = Storage.publicUrl(key);
+    if (pub) return pub;
+    const base = requestBaseUrl(req);
+    if (base) return base + "/api/files/cover?key=" + encodeURIComponent(key);
+  }
+  const dataUrl = String(rel.coverDataUrl || "");
+  if (/^data:image\/(jpeg|png|webp);base64,/.test(dataUrl)) return dataUrl;
+  return "";
+}
+function smartLinkFor(slug) {
+  return SITE_URL + "/listen/?r=" + encodeURIComponent(String(slug || ""));
+}
+// Label name shown on the release: read from the label line, or from the plan rule.
+function labelNameOf(rel, userPlan) {
+  const line = String(rel.labelLine || "").replace(/[\u2117\u00a9]/g, " ").replace(/\b(?:19|20)\d{2}\b/g, " ").replace(/\s+/g, " ").trim();
+  if (line) return line;
+  return Rules.planLabelName(Rules.planFor(CFG, { plan: userPlan || "free" }), rel.artist || "Artist");
+}
+// Tracks: title, plus duration and isrc only when they are stored.
+function publicTracks(rel) {
+  const raw = Array.isArray(rel.tracks) ? rel.tracks : [];
+  const list = raw.length ? raw : (rel.title ? [rel.title] : []);
+  const single = list.length === 1;
+  return list.map(function (t) {
+    if (t && typeof t === "object") {
+      const out = { title: String(t.title || t.name || "").slice(0, 200) };
+      const dur = t.duration != null ? t.duration : (t.length != null ? t.length : null);
+      if (dur != null && String(dur).trim() !== "") out.duration = dur;
+      const isrc = String(t.isrc || "").trim();
+      if (isrc) out.isrc = isrc;
+      return out;
+    }
+    const out = { title: String(t || "").slice(0, 200) };
+    if (single && rel.isrc) out.isrc = String(rel.isrc);
+    return out;
+  });
+}
+function catalogueItem(req, rel, userPlan) {
+  return {
+    id: rel.id,
+    slug: rel.slug,
+    title: rel.title || "",
+    artist: rel.artist || "",
+    label: labelNameOf(rel, userPlan),
+    genre: rel.genre || "",
+    releaseDate: rel.releaseDate || "",
+    coverUrl: catalogueCoverUrl(req, rel),
+    smartLink: smartLinkFor(rel.slug),
+    storesCount: Array.isArray(rel.stores) ? rel.stores.length : 0,
+    trackCount: publicTracks(rel).length
+  };
+}
+async function liveReleaseRows() {
+  const r = await pool.query(
+    "SELECT r.data, u.plan AS user_plan FROM releases r LEFT JOIN users u ON u.id = r.user_id " +
+    "WHERE r.status = 'live' ORDER BY (r.data->>'releaseDate') DESC NULLS LAST, r.created_at DESC"
+  );
+  return r.rows;
+}
+async function handlePublicCatalogue(req, res, query) {
+  const base = requestBaseUrl(req);
+  const artist = String(query.get("artist") || "").trim().toLowerCase();
+  const cacheKey = "catalogue|" + base + "|" + artist;
+  let body = publicCacheGet(cacheKey);
+  if (!body) {
+    const rows = await liveReleaseRows();
+    const all = rows.map(function (row) { return catalogueItem(req, row.data || {}, row.user_plan); });
+    const filtered = artist ? all.filter(function (x) { return String(x.artist || "").toLowerCase() === artist; }) : all;
+    body = { total: filtered.length, releases: filtered };
+    publicCachePut(cacheKey, body);
+  }
+  let limit = parseInt(query.get("limit"), 10);
+  if (!isFinite(limit) || limit < 1) limit = 50;
+  if (limit > 100) limit = 100;
+  let offset = parseInt(query.get("offset"), 10);
+  if (!isFinite(offset) || offset < 0) offset = 0;
+  const list = Array.isArray(body.releases) ? body.releases : [];
+  sendJson(res, 200, {
+    total: Number(body.total) || list.length,
+    limit: limit,
+    offset: offset,
+    releases: list.slice(offset, offset + limit)
+  }, PUBLIC_CACHE_CONTROL);
+}
+async function handlePublicCatalogueItem(req, res, rawSlug) {
+  let slug = "";
+  try { slug = decodeURIComponent(rawSlug); } catch (e) { slug = ""; }
+  const cacheKey = "release|" + requestBaseUrl(req) + "|" + slug;
+  if (!slug) return sendJson(res, 404, { error: "Release not found." });
+  let body = publicCacheGet(cacheKey);
+  if (!body) {
+    const r = await pool.query(
+      "SELECT r.status, r.data, u.plan AS user_plan FROM releases r LEFT JOIN users u ON u.id = r.user_id WHERE r.slug = $1 LIMIT 1",
+      [slug]
+    );
+    const row = r.rows[0];
+    if (!row || row.status !== "live") return sendJson(res, 404, { error: "Release not found." });
+    const rel = row.data || {};
+    const credits = (Array.isArray(rel.splits) ? rel.splits : []).map(function (s) {
+      return {
+        name: String((s && s.name) || "").slice(0, 120),
+        role: String((s && s.role) || "Collaborator").slice(0, 80),
+        percent: Number(s && s.percent) || 0
+      };
+    });
+    body = {
+      release: {
+        id: rel.id,
+        slug: rel.slug,
+        title: rel.title || "",
+        artist: rel.artist || "",
+        featuring: rel.featuring || "",
+        label: labelNameOf(rel, row.user_plan),
+        genre: rel.genre || "",
+        releaseDate: rel.releaseDate || "",
+        explicit: !!rel.explicit,
+        isrc: rel.isrc || "",
+        coverUrl: catalogueCoverUrl(req, rel),
+        smartLink: smartLinkFor(rel.slug),
+        tracks: publicTracks(rel),
+        credits: credits
+      }
+    };
+    publicCachePut(cacheKey, body);
+  }
+  sendJson(res, 200, body, PUBLIC_CACHE_CONTROL);
+}
+async function handlePublicPlans(req, res) {
+  let body = publicCacheGet("plans");
+  if (!body) {
+    body = {
+      currency: CFG.currency,
+      plans: CFG.plans.map(function (p) {
+        return {
+          id: p.id,
+          name: p.name,
+          price: p.price,
+          royaltyShare: p.keep,
+          trackLimit: p.maxTracks == null ? null : p.maxTracks,
+          releaseLimit: p.releaseLimit == null ? null : p.releaseLimit,
+          releaseWindowDays: p.releaseWindowDays == null ? null : Number(p.releaseWindowDays),
+          artistLimit: p.artists == null ? null : p.artists,
+          releaseLeadDays: p.releaseLeadDays == null ? 0 : Number(p.releaseLeadDays),
+          features: Array.isArray(p.highlights) ? p.highlights.slice() : []
+        };
+      })
+    };
+    publicCachePut("plans", body);
+  }
+  sendJson(res, 200, body, PUBLIC_CACHE_CONTROL);
+}
+async function handlePublicStats(req, res) {
+  let body = publicCacheGet("stats");
+  if (!body) {
+    const r = await pool.query(
+      "SELECT count(*)::int AS live_releases, " +
+      "(count(DISTINCT lower(btrim(r.data->>'artist'))) FILTER (WHERE COALESCE(btrim(r.data->>'artist'), '') <> ''))::int AS artists " +
+      "FROM releases r WHERE r.status = 'live'"
+    );
+    const row = r.rows[0] || {};
+    body = {
+      liveReleases: Number(row.live_releases) || 0,
+      artists: Number(row.artists) || 0,
+      stores: CFG.stores.length
+    };
+    publicCachePut("stats", body);
+  }
+  sendJson(res, 200, body, PUBLIC_CACHE_CONTROL);
+}
+
 /* --------------------------- object storage ------------------------------ */
 
 const AUDIO_TYPES = { wav: "audio/wav", flac: "audio/flac", mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg" };
@@ -716,6 +913,11 @@ async function handleApi(req, res, url) {
   if (await Billing.handle(req, res, p, method)) return;
   if (await Admin.handle(req, res, p, method)) return;
   if (method === "GET" && p === "/api/public/release") return handlePublicRelease(req, res, url.searchParams);
+  if (method === "GET" && p === "/api/public/catalogue") return handlePublicCatalogue(req, res, url.searchParams);
+  if (method === "GET" && p === "/api/public/plans") return handlePublicPlans(req, res);
+  if (method === "GET" && p === "/api/public/stats") return handlePublicStats(req, res);
+  let pubm = p.match(/^\/api\/public\/catalogue\/([^\/]+)$/);
+  if (pubm && method === "GET") return handlePublicCatalogueItem(req, res, pubm[1]);
   if (method === "POST" && p === "/api/uploads/init") return handleUploadInit(req, res);
   if (method === "POST" && p === "/api/uploads/complete") return handleUploadComplete(req, res);
   if (method === "POST" && p === "/api/archive") return handleArchive(req, res);
