@@ -25,7 +25,7 @@
       releaseLimit: plan.releaseLimit == null ? Infinity : plan.releaseLimit,
       artists: plan.artists == null ? Infinity : plan.artists,
       api: !!plan.api,
-      windowDays: plan.releaseWindowDays || 5,
+      windowDays: plan.releaseWindowDays || 7,
       leadDays: plan.releaseLeadDays == null ? 0 : Number(plan.releaseLeadDays)
     };
   }
@@ -43,7 +43,7 @@
     } else {
       if (plan.maxTracks != null) parts.push("up to " + plan.maxTracks + " tracks per release");
       if (plan.releaseLimit != null) {
-        parts.push(plan.releaseLimit + " release" + (plan.releaseLimit === 1 ? "" : "s") + " every " + (plan.releaseWindowDays || 5) + " days");
+        parts.push(plan.releaseLimit + " release" + (plan.releaseLimit === 1 ? "" : "s") + " every " + (plan.releaseWindowDays || 7) + " days");
       }
     }
     parts.push(plan.customLabel ? "your own label name" : "label name: " + plan.labelName);
@@ -147,7 +147,7 @@
 
     // 4. Release frequency (rolling window of releaseWindowDays)
     if (plan.releaseLimit != null) {
-      const wd = plan.releaseWindowDays || 5;
+      const wd = plan.releaseWindowDays || 7;
       const now = Date.now();
       const recent = (releases || []).filter(function (r) {
         if (!r || r.userId !== user.id || r.id === rel.id || !r.submittedAt) return false;

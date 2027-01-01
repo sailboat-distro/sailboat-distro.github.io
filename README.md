@@ -197,8 +197,8 @@ The wizard and the release page check these first for quick feedback, but the **
 
 | Plan | Price | Artist keeps | Tracks per release | Releases | Label name | Extra features |
 | --- | --- | --- | --- | --- | --- | --- |
-| Free | $0 / month | 50% | 3 | 1 every 5 days | Fixed to "sailboat" | Up to 10 artists on one account, smart link per release |
-| Basic | $1 / month | 70% | 10 | 5 every 5 days | Fixed to "sailboat" | Up to 25 artists on one account, smart link per release |
+| Free | $0 / month | 50% | 3 | 2 every 7 days | Fixed to "sailboat" | Up to 10 artists on one account, smart link per release |
+| Basic | $1 / month | 70% | 10 | 5 every 7 days | Fixed to "sailboat" | Up to 25 artists on one account, smart link per release |
 | Artist | $5 / month | 80% | Unlimited | Unlimited | Custom | Unlimited artists, royalty splits, API access, smart link per release |
 | Label | $10 / month | 90% | Unlimited | Unlimited | Custom | Unlimited artists, API access, priority review, 3 team seats, splits, smart links |
 | Label+ | $20 / month | 100% | Unlimited | Unlimited | Custom | Everything in Label, plus API access, faster payouts, playlist pitching help, dedicated support line |

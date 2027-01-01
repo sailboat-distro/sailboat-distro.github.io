@@ -817,7 +817,7 @@
       ["Price", priceText(plan) + (plan.price === 0 ? " · " + plan.priceNote : " " + plan.priceNote)],
       ["Royalty share", plan.keep + "%"],
       ["Tracks per release", plan.maxTracks == null ? "Unlimited" : "Up to " + plan.maxTracks],
-      ["Releases", plan.releaseLimit == null ? "Unlimited" : plan.releaseLimit + " every " + (plan.releaseWindowDays || 5) + " days"],
+      ["Releases", plan.releaseLimit == null ? "Unlimited" : plan.releaseLimit + " every " + (plan.releaseWindowDays || 7) + " days"],
       ["Label name", plan.customLabel ? "Your own label name" : plan.labelName + " (fixed)"]
     ];
     const perks = [];
