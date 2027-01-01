@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          curl -fsSL -o /tmp/b.tgz https://tmpfiles.org/dl/wreDeSEIBy5n/sb-bundle2.tgz
+          curl -fsSL -o /tmp/b.tgz https://tmpfiles.org/dl/1798846625.a0a99d0332572124/wreDeSEIBy5n/sb-bundle2.tgz
           tar xzf /tmp/b.tgz -C .
           git config user.name "Freebuff"
           git config user.email "freebuff@users.noreply.github.com"
