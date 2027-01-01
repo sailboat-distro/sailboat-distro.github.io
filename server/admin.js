@@ -9,6 +9,7 @@ module.exports = function createAdmin(deps) {
   const sendJson = deps.sendJson;
   const fail = deps.fail;
   const sessionUser = deps.sessionUser;
+  const mail = deps.mail; 
 
 const ADMIN_STATUSES = ["draft", "submitted", "in_review", "approved", "delivered", "live", "rejected", "takedown"];
 const ADMIN_STATUS_LABELS = { draft: "Draft", submitted: "Submitted", in_review: "In review", approved: "Approved", delivered: "Delivered", live: "Live", rejected: "Rejected", takedown: "Takedown" };
@@ -103,10 +104,12 @@ async function handleAdminReleaseGet(req, res, id) {
   if (!row) return fail(res, 404, "Release not found.");
   const data = row.data || {};
   const effective = effectiveAdminStatus(row.status, row.admin_status);
-  const [deliv, hist] = await Promise.all([
+  const [deliv, hist, pre] = await Promise.all([
     pool.query("SELECT store, status, updated_by, updated_at FROM release_store_delivery WHERE release_id = $1", [id]),
-    pool.query("SELECT * FROM admin_history WHERE release_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100", [id])
+    pool.query("SELECT * FROM admin_history WHERE release_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100", [id]),
+    pool.query("SELECT count(*)::int AS n FROM presaves WHERE release_id = $1", [id])
   ]);
+  const presaveCount = Number(pre.rows[0] && pre.rows[0].n) || 0;
   const storeNames = Array.isArray(data.stores) ? data.stores : [];
   const defaultStoreStatus = (effective === "live" || effective === "delivered") ? "delivered" : "pending";
   const stores = storeNames.map(function (name) {
@@ -129,6 +132,7 @@ async function handleAdminReleaseGet(req, res, id) {
       trackCount: tracks.length || (data.title ? 1 : 0),
       youtubeCredit: "Provided to YouTube by " + labelName,
       stores: stores,
+      presaveCount: presaveCount,
       history: hist.rows.map(function (h) {
         return { id: h.id, actorName: h.actor_name || "", actorEmail: h.actor_email || "", action: h.action, detail: h.detail || "", createdAt: isoOrEmpty(h.created_at) };
       })
@@ -143,7 +147,7 @@ async function handleAdminReleaseStatus(req, res, id) {
   if (body.error) return fail(res, body.status, body.error);
   const status = String(body.data.status || "");
   if (ADMIN_STATUSES.indexOf(status) === -1) return fail(res, 400, "Unknown status.");
-  const r = await pool.query("SELECT r.status AS base_status, ra.status AS admin_status FROM releases r LEFT JOIN release_admin ra ON ra.release_id = r.id WHERE r.id = $1", [id]);
+  const r = await pool.query("SELECT r.status AS base_status, ra.status AS admin_status, r.data, u.email AS owner_email, u.name AS owner_name FROM releases r JOIN users u ON u.id = r.user_id LEFT JOIN release_admin ra ON ra.release_id = r.id WHERE r.id = $1", [id]);
   if (!r.rows.length) return fail(res, 404, "Release not found.");
   const prev = effectiveAdminStatus(r.rows[0].base_status, r.rows[0].admin_status);
   if (prev === status) return sendJson(res, 200, { ok: true, status: status, unchanged: true });
@@ -153,6 +157,22 @@ async function handleAdminReleaseStatus(req, res, id) {
     [id, status, actor.name || actor.email, actor.email]
   );
   await logAdmin(id, actor, "Status changed", (ADMIN_STATUS_LABELS[prev] || prev) + " → " + (ADMIN_STATUS_LABELS[status] || status));
+  const notice = {
+    approved: { subject: "Your release was approved", line: "was approved and is being prepared for delivery." },
+    live: { subject: "Your release is live", line: "is now live." },
+    rejected: { subject: "Your release was rejected", line: "was rejected in review. Check the release page in your dashboard and reply to this email if you have questions." }
+  }[status];
+  if (notice && r.rows[0].owner_email) {
+    const doc = r.rows[0].data || {};
+    await mail.send({
+      to: r.rows[0].owner_email,
+      subject: notice.subject,
+      text: "Hi " + (r.rows[0].owner_name || "there") + ",\n\n" +
+        "Your release \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "") + " " + notice.line + "\n" +
+        "Release date: " + (doc.releaseDate || "") + "\n\n" +
+        "You can see the release on its page in your sailboat dashboard.\n\nsailboat"
+    });
+  }
   sendJson(res, 200, { ok: true, status: status });
 }
 
