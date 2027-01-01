@@ -1,0 +1,430 @@
+/* Sailboat — shared UI: header, footer, formatting, cover art, dialogs. */
+(function () {
+  "use strict";
+  const CFG = window.SAILBOAT;
+  const root = document.documentElement.dataset.root || "";
+  function url(p) { return root + p; }
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  /* ------------------------------ formatting ------------------------------ */
+
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+  function money(n, digits) {
+    const d = digits == null ? 2 : digits;
+    return new Intl.NumberFormat("en-US", { style: "currency", currency: CFG.currency || "USD", minimumFractionDigits: d, maximumFractionDigits: d }).format(Number(n) || 0);
+  }
+  function num(n) { return new Intl.NumberFormat("en-US").format(Number(n) || 0); }
+  function toDate(iso) {
+    if (!iso) return null;
+    const s = String(iso).length <= 10 ? iso + "T00:00:00" : iso;
+    const d = new Date(s);
+    return isNaN(d) ? null : d;
+  }
+  function fmtDate(iso) {
+    const d = toDate(iso);
+    if (!d) return "—";
+    return d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear();
+  }
+  function fmtDateLong(iso) {
+    const d = toDate(iso);
+    if (!d) return "—";
+    return d.getDate() + " " + MONTHS_LONG[d.getMonth()] + " " + d.getFullYear();
+  }
+  function monthShort(ym, withYear) {
+    if (!ym) return "";
+    const p = ym.split("-");
+    const m = MONTHS[Number(p[1]) - 1] || "";
+    return withYear ? m + " ’" + p[0].slice(-2) : m;
+  }
+  function monthLong(ym) {
+    if (!ym) return "";
+    const p = ym.split("-");
+    return (MONTHS_LONG[Number(p[1]) - 1] || "") + " " + p[0];
+  }
+  function daysUntil(iso) {
+    const d = toDate(iso);
+    if (!d) return null;
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    return Math.round((d - today) / 86400000);
+  }
+  function fileSize(bytes) {
+    const b = Number(bytes) || 0;
+    if (b <= 0) return "";
+    if (b < 1024 * 1024) return Math.max(1, Math.round(b / 1024)) + " KB";
+    return (b / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  /* --------------------------------- logo --------------------------------- */
+
+  const LOGO_SVG = '<svg class="logo-mark" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' +
+    '<circle cx="8.5" cy="8.5" r="3" fill="#e0362f"/>' +
+    '<path d="M20 5.5v22.5" stroke="#0a0a0c" stroke-width="2"/>' +
+    '<path d="M22.5 9 32.5 26h-10z" stroke="#0a0a0c" stroke-width="2"/>' +
+    '<path d="M17.5 14 10 26h7.5z" fill="#0a0a0c"/>' +
+    '<path d="M5 28h30l-4 6H9z" stroke="#0a0a0c" stroke-width="2"/>' +
+    '<path d="M13 37h14" stroke="#e0362f" stroke-width="2"/></svg>';
+
+  /* ------------------------------ header/footer ---------------------------- */
+
+  const NAV = [
+    { key: "home", label: "How it works", href: "#how-it-works" },
+    { key: "stores", label: "Stores", href: "#stores" },
+    { key: "pricing", label: "Pricing", href: "plans/" },
+    { key: "promo", label: "Promo kit", href: "promo/" },
+    { key: "calculator", label: "Split calculator", href: "tools/split-calculator/" }
+  ];
+
+  function renderHeader(active) {
+    const host = document.getElementById("site-header");
+    if (!host) return;
+    const user = SB.currentUser();
+    const nav = NAV.map(n => {
+      const isActive = active === n.key && n.href.indexOf("#") !== 0;
+      return '<a href="' + url(n.href) + '"' + (isActive ? ' class="is-active" aria-current="page"' : "") + ">" + n.label + "</a>";
+    }).join("");
+    host.className = "site-header";
+    host.innerHTML =
+      '<div class="container header-inner">' +
+        '<a class="brand" href="' + url("") + '" aria-label="Sailboat home">' + LOGO_SVG +
+          '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">By Softmap</span></span>' +
+        "</a>" +
+        '<nav class="nav" id="primary-nav" aria-label="Primary">' + nav + "</nav>" +
+        '<div class="header-actions">' +
+          (user
+            ? '<a class="header-link" href="' + url("dashboard/") + '">Dashboard</a>'
+            : '<a class="header-link" href="' + url("login/") + '">Log in</a>') +
+          '<a class="btn btn--sm btn--ink header-cta" href="' + url(user ? "dashboard/new/" : "signup/") + '">' + (user ? "New release" : "Start free") + "</a>" +
+          '<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu"><span></span><span></span></button>' +
+        "</div>" +
+      "</div>";
+    bindHeader();
+  }
+
+  function bindHeader() {
+    const header = document.getElementById("site-header");
+    if (!header) return;
+    const btn = header.querySelector(".nav-toggle");
+    if (!btn) return;
+    function setOpen(open) {
+      header.classList.toggle("is-open", open);
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    }
+    if (!header.dataset.stuckBound) {
+      header.dataset.stuckBound = "1";
+      const onScroll = () => header.classList.toggle("is-stuck", window.scrollY > 8);
+      onScroll();
+      window.addEventListener("scroll", onScroll, { passive: true });
+    }
+    btn.addEventListener("click", () => setOpen(!header.classList.contains("is-open")));
+    header.querySelectorAll(".nav a").forEach(a => a.addEventListener("click", () => setOpen(false)));
+    document.addEventListener("keydown", e => { if (e.key === "Escape") setOpen(false); });
+  }
+
+  function renderFooter() {
+    const host = document.getElementById("site-footer");
+    if (!host) return;
+    const cols = [
+      { title: "Sailboat", links: [["How it works", "#how-it-works"], ["Stores", "#stores"], ["Plans & pricing", "plans/"], ["Create account", "signup/"], ["Log in", "login/"]] },
+      { title: "Dashboard", links: [["Overview", "dashboard/"], ["Releases", "dashboard/releases/"], ["New release", "dashboard/new/"], ["Royalties", "dashboard/royalties/"], ["Payouts", "dashboard/payouts/"], ["Smart links", "dashboard/links/"], ["Profile", "dashboard/profile/"]] },
+      { title: "Tools", links: [["Split calculator", "tools/split-calculator/"], ["Promo kit", "promo/"], ["Sample smart link", "listen/?r=mara-vell-night-ferry"]] },
+      { title: "Legal", links: [["Terms of service", "terms/"], ["Privacy policy", "privacy/"]] }
+    ];
+    const colHtml = cols.map(c =>
+      '<div class="footer-col"><div class="footer-title">' + c.title + "</div>" +
+      c.links.map(l => '<a href="' + url(l[1]) + '">' + l[0] + "</a>").join("") + "</div>"
+    ).join("");
+    host.className = "site-footer";
+    host.innerHTML =
+      '<div class="container">' +
+        '<div class="footer-grid">' +
+          '<div class="footer-brand">' +
+            '<a class="brand" href="' + url("") + '" aria-label="Sailboat home">' + LOGO_SVG +
+              '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">By Softmap</span></span></a>' +
+            '<p>Music distribution for independent artists and labels. A Softmap product. Cyntron Records is the Softmap label.</p>' +
+            '<p class="footer-demo">' + esc(CFG.brand.demoNote) + "</p>" +
+          "</div>" + colHtml +
+        "</div>" +
+        '<div class="footer-bottom">' +
+          "<span>" + esc(CFG.brand.copyright) + "</span>" +
+          '<span>Questions? <a href="mailto:' + esc(CFG.brand.supportEmail) + '">' + esc(CFG.brand.supportEmail) + "</a></span>" +
+        "</div>" +
+      "</div>";
+  }
+
+  function renderDashNav(active) {
+    const host = document.getElementById("dash-nav");
+    if (!host) return;
+    const items = [
+      ["overview", "Overview", "dashboard/"],
+      ["releases", "Releases", "dashboard/releases/"],
+      ["new", "New release", "dashboard/new/"],
+      ["royalties", "Royalties", "dashboard/royalties/"],
+      ["payouts", "Payouts", "dashboard/payouts/"],
+      ["links", "Smart links", "dashboard/links/"],
+      ["profile", "Profile", "dashboard/profile/"]
+    ];
+    host.className = "dash-nav";
+    host.innerHTML = '<div class="container"><nav class="dash-nav-inner" aria-label="Dashboard">' +
+      items.map(i => '<a href="' + url(i[2]) + '"' + (active === i[0] ? ' class="is-active" aria-current="page"' : "") + ">" + i[1] + "</a>").join("") +
+      "</nav></div>";
+  }
+
+  function init(opts) {
+    opts = opts || {};
+    renderHeader(opts.active || "");
+    renderFooter();
+    if (opts.dash) renderDashNav(opts.dash);
+  }
+
+  /* ------------------------------- statuses ------------------------------- */
+
+  const STATUS = { draft: "Draft", in_review: "In review", live: "Live", taken_down: "Taken down" };
+  function statusPill(s) {
+    return '<span class="pill pill--' + esc(s) + '">' + esc(STATUS[s] || s) + "</span>";
+  }
+
+  /* ------------------------------- cover art ------------------------------- */
+
+  function isLight(hex) {
+    const h = String(hex || "").replace("#", "");
+    const n = h.length === 3 ? h.split("").map(c => c + c).join("") : h;
+    if (n.length < 6) return false;
+    const r = parseInt(n.slice(0, 2), 16), g = parseInt(n.slice(2, 4), 16), b = parseInt(n.slice(4, 6), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
+  }
+
+  function coverSVG(rel) {
+    const c = (rel && rel.cover) || {};
+    const pattern = c.pattern || "ferry";
+    const bg = c.bg || "#0a0a0c";
+    const ac = c.accent || "#e0362f";
+    const fg = isLight(bg) ? "#0a0a0c" : "#ffffff";
+    let art = "";
+    if (pattern === "static") {
+      art = '<g fill="none" stroke="' + fg + '" stroke-width="1.8">' +
+        '<polyline points="0,22 7,15 14,22 21,15 28,22 35,15 42,22 49,15 56,22 63,15 70,22 77,15 84,22 91,15 98,22 105,15"/>' +
+        '<polyline points="0,36 7,29 14,36 21,29 28,36 35,29 42,36 49,29 56,36 63,29 70,36 77,29 84,36 91,29 98,36 105,29"/>' +
+        '<polyline points="0,50 7,43 14,50 21,43 28,50 35,43 42,50 49,43 56,50 63,43 70,50 77,43 84,50 91,43 98,50 105,43"/></g>' +
+        '<circle cx="50" cy="72" r="16" fill="' + bg + '" stroke="' + fg + '" stroke-width="1.8"/>' +
+        '<circle cx="50" cy="72" r="5" fill="#ffffff"/>' +
+        '<path d="M0 93 H100" stroke="' + fg + '" stroke-width="1.8"/>';
+    } else if (pattern === "waves") {
+      art = '<circle cx="73" cy="24" r="11" fill="' + ac + '"/>' +
+        '<path d="M0 38 H100" stroke="' + fg + '" stroke-width="1" stroke-opacity=".5"/>' +
+        '<g fill="none" stroke="' + fg + '" stroke-width="1.6">' +
+        '<path d="M0 52 q12 -10 25 0 t25 0 t25 0 t25 0 t25 0"/>' +
+        '<path d="M0 66 q12 -10 25 0 t25 0 t25 0 t25 0 t25 0"/>' +
+        '<path d="M0 80 q12 -10 25 0 t25 0 t25 0 t25 0 t25 0"/>' +
+        '<path d="M0 94 q12 -10 25 0 t25 0 t25 0 t25 0 t25 0"/></g>';
+    } else if (pattern === "lantern") {
+      art = '<g fill="none" stroke="' + fg + '" stroke-width="1.2" stroke-opacity=".8"><path d="M20 0 V18 M50 0 V10 M80 0 V26"/></g>' +
+        '<g fill="' + fg + '" stroke="' + fg + '" stroke-width="1.3">' +
+        '<rect x="10" y="18" width="20" height="26" rx="3" fill-opacity=".14"/>' +
+        '<rect x="40" y="10" width="20" height="26" rx="3" fill-opacity=".14"/>' +
+        '<rect x="70" y="26" width="20" height="26" rx="3" fill-opacity=".14"/></g>' +
+        '<g fill="' + ac + '"><rect x="17" y="27" width="6" height="9" rx="1"/><rect x="47" y="19" width="6" height="9" rx="1"/><rect x="77" y="35" width="6" height="9" rx="1"/></g>' +
+        '<path d="M8 88 q10 -8 20 0 t20 0 t20 0 t20 0" fill="none" stroke="' + fg + '" stroke-width="1" stroke-opacity=".5"/>';
+    } else if (pattern === "harbor") {
+      art = '<g fill="' + fg + '">' +
+        '<rect x="8" y="62" width="9" height="38"/><rect x="21" y="48" width="9" height="52"/><rect x="34" y="70" width="9" height="30"/>' +
+        '<rect x="60" y="56" width="9" height="44"/><rect x="73" y="66" width="9" height="34"/><rect x="86" y="44" width="9" height="56"/></g>' +
+        '<rect x="46" y="46" width="12" height="54" fill="' + ac + '"/>' +
+        '<circle cx="24" cy="22" r="8" fill="none" stroke="' + ac + '" stroke-width="2"/>' +
+        '<path d="M0 82 H100" stroke="' + fg + '" stroke-width="1" stroke-opacity=".4"/>';
+    } else if (pattern === "signal") {
+      const bars = [[12, 20], [24, 34], [36, 50], [48, 26], [60, 42], [72, 18], [84, 30]];
+      art = '<g fill="' + fg + '">' + bars.map(b => '<rect x="' + b[0] + '" y="' + (82 - b[1]) + '" width="7" height="' + b[1] + '"/>').join("") + "</g>" +
+        '<path d="M0 44 H100" stroke="' + ac + '" stroke-width="1.6" stroke-dasharray="4 4"/>' +
+        '<circle cx="50" cy="44" r="6" fill="' + ac + '"/>' +
+        '<path d="M8 82 H92" stroke="' + fg + '" stroke-width="1.4"/>';
+    } else {
+      art = '<circle cx="74" cy="24" r="12" fill="' + ac + '"/>' +
+        '<path d="M6 80 H94 M14 88 H86 M24 95 H76" stroke="' + fg + '" stroke-opacity=".45" stroke-width="1"/>' +
+        '<path d="M50 12 V68" stroke="' + fg + '" stroke-width="1.6"/>' +
+        '<path d="M52.5 20 72 66 H52.5 Z" fill="none" stroke="' + fg + '" stroke-width="1.6"/>' +
+        '<path d="M47.5 28 33 66 H47.5 Z" fill="' + fg + '"/>' +
+        '<path d="M26 69 H76 L67 79 H35 Z" fill="' + ac + '"/>';
+    }
+    return '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cover art for ' + esc(rel && rel.title || "release") + '">' +
+      '<rect width="100" height="100" fill="' + esc(bg) + '"/>' + art + "</svg>";
+  }
+
+  function cover(rel, cls) {
+    let src = "";
+    if (rel.coverKey && window.SB && SB.coverUrl) src = SB.coverUrl(rel.coverKey);
+    else if (rel.coverDataUrl) src = rel.coverDataUrl;
+    const inner = src
+      ? '<img src="' + esc(src) + '" alt="Cover art for ' + esc(rel.title) + '" loading="lazy">'
+      : coverSVG(rel);
+    return '<div class="cover ' + (cls || "") + '">' + inner + "</div>";
+  }
+
+  /* ---------------------------- release helpers ---------------------------- */
+
+  function smartLink(rel) {
+    // Resolve against the current page so the link is always a full, correct URL
+    // (works for folder pages, GitHub Pages project sites and custom domains).
+    return new URL(url("listen/") + "?r=" + encodeURIComponent(rel.slug || rel.id), location.href).href;
+  }
+
+  function shortLink(rel) {
+    return "…/listen/?r=" + (rel.slug || rel.id);
+  }
+
+  function releaseRow(rel) {
+    const rep = SB.reportFor(rel);
+    const feat = rel.featuring ? " feat. " + esc(rel.featuring) : "";
+    const streamsTxt = rep.totalStreams ? num(rep.totalStreams) : (rep.awaiting ? "Pending" : "—");
+    const earnTxt = rep.totalEarnings ? money(rep.totalEarnings) : (rep.awaiting ? "Pending" : "—");
+    return '<a class="rel-row" href="' + url("dashboard/release/") + "?id=" + encodeURIComponent(rel.id) + '">' +
+      cover(rel, "cover--thumb") +
+      '<div class="rel-main"><div class="rel-title">' + esc(rel.title) + "</div>" +
+        '<div class="rel-meta">' + esc(rel.artist) + feat + " · " + esc(rel.genre || "No genre") + " · " + fmtDate(rel.releaseDate) +
+        ((rel.tracks && rel.tracks.length > 1) ? " · " + rel.tracks.length + " tracks" : "") + "</div></div>" +
+      '<div class="rel-col"><span class="rel-col-label">Streams</span><span class="rel-col-val">' + streamsTxt + "</span></div>" +
+      '<div class="rel-col"><span class="rel-col-label">Earnings</span><span class="rel-col-val">' + earnTxt + "</span></div>" +
+      '<div class="rel-status">' + statusPill(rel.status) + "</div>" +
+      '<span class="rel-arrow" aria-hidden="true">→</span>' +
+    "</a>";
+  }
+
+  function barChart(monthly, label) {
+    if (!monthly || !monthly.length) {
+      return '<div class="chart-empty">No royalty data yet. Your chart appears here after the first report.</div>';
+    }
+    const data = monthly.slice(-10);
+    const max = Math.max.apply(null, data.map(m => m.earnings).concat([0.01]));
+    const bars = data.map((m, i) =>
+      '<div class="bar-col" title="' + esc(monthLong(m.month)) + ": " + money(m.earnings) + " · " + num(m.streams) + ' streams">' +
+        '<div class="bar' + (i === data.length - 1 ? " is-last" : "") + '" style="height:' + Math.max(2, Math.round(m.earnings / max * 100)) + '%"></div>' +
+      "</div>"
+    ).join("");
+    const labels = data.map((m, i) =>
+      "<span>" + esc(monthShort(m.month, i === 0 || m.month.slice(5) === "01")) + "</span>"
+    ).join("");
+    return '<div class="bars" role="img" aria-label="' + esc(label || "Monthly earnings") + '">' + bars + "</div>" +
+      '<div class="bar-labels">' + labels + "</div>";
+  }
+
+  /* ------------------------------ small widgets ---------------------------- */
+
+  function demoNotice(html, plain) {
+    return '<div class="notice' + (plain ? " notice--plain" : "") + '"><span class="notice-tag">Demo</span><div>' + html + "</div></div>";
+  }
+
+  function toast(msg, kind) {
+    let wrap = document.getElementById("toast-wrap");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "toast-wrap";
+      wrap.className = "toast-wrap";
+      wrap.setAttribute("aria-live", "polite");
+      document.body.appendChild(wrap);
+    }
+    const t = document.createElement("div");
+    t.className = "toast" + (kind === "error" ? " toast--error" : "");
+    t.textContent = msg;
+    wrap.appendChild(t);
+    setTimeout(() => { t.classList.add("is-out"); setTimeout(() => t.remove(), 250); }, 3600);
+  }
+
+  function fallbackCopy(text) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (e) { return false; }
+  }
+  function copy(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(() => true).catch(() => fallbackCopy(text));
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  function confirm(opts) {
+    return new Promise(resolve => {
+      const back = document.createElement("div");
+      back.className = "modal-backdrop";
+      back.innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">' +
+        '<div class="modal-kicker">' + esc(opts.kicker || "Please confirm") + "</div>" +
+        '<h2 id="modal-title">' + esc(opts.title || "Are you sure?") + "</h2>" +
+        "<p>" + esc(opts.body || "") + "</p>" +
+        '<div class="modal-actions">' +
+          '<button type="button" class="btn" data-act="cancel">' + esc(opts.cancelText || "Cancel") + "</button>" +
+          '<button type="button" class="btn ' + (opts.danger ? "btn--red" : "btn--ink") + '" data-act="ok">' + esc(opts.confirmText || "Confirm") + "</button>" +
+        "</div></div>";
+      function done(v) { back.remove(); document.removeEventListener("keydown", onKey); resolve(v); }
+      function onKey(e) { if (e.key === "Escape") done(false); }
+      back.addEventListener("click", e => { if (e.target === back) done(false); });
+      back.querySelector('[data-act="cancel"]').addEventListener("click", () => done(false));
+      back.querySelector('[data-act="ok"]').addEventListener("click", () => done(true));
+      document.addEventListener("keydown", onKey);
+      document.body.appendChild(back);
+      back.querySelector('[data-act="ok"]').focus();
+    });
+  }
+
+  /* --------------------------------- plans --------------------------------- */
+
+  function priceText(plan) {
+    const n = Number(plan.price) || 0;
+    if (n === 0) return "$0";
+    return "$" + (n % 1 === 0 ? String(n) : n.toFixed(2));
+  }
+
+  // Plan facts shown in the dashboard and profile plan panels. Core rules and
+  // limits come straight from the plan object in config.js.
+  function planFacts(plan) {
+    const rows = [
+      ["Price", priceText(plan) + (plan.price === 0 ? " · " + plan.priceNote : " " + plan.priceNote)],
+      ["Royalty share", plan.keep + "%"],
+      ["Tracks per release", plan.maxTracks == null ? "Unlimited" : "Up to " + plan.maxTracks],
+      ["Releases", plan.releaseLimit == null ? "Unlimited" : plan.releaseLimit + " every " + (plan.releaseWindowDays || 5) + " days"],
+      ["Label name", plan.customLabel ? "Your own label name" : plan.labelName + " (fixed)"]
+    ];
+    const perks = [];
+    if (plan.splits) perks.push("Royalty splits with collaborators");
+    if (plan.smartLinks) perks.push("Smart link per release");
+    if (plan.artists > 1) perks.push("Up to " + plan.artists + " artists on one account");
+    if (plan.priorityReview) perks.push("Priority review");
+    if (plan.teamSeats > 1) perks.push(plan.teamSeats + " team seats");
+    if (plan.api) perks.push("API access");
+    if (plan.fasterPayouts) perks.push("Faster payouts");
+    if (plan.pitchHelp) perks.push("Playlist pitching help");
+    if (plan.dedicatedSupport) perks.push("Dedicated support line");
+    return { rows: rows, perks: perks };
+  }
+
+  function planCard(plan, ctaHref) {
+    return '<article class="plan-card' + (plan.featured ? " plan-card--featured" : "") + '">' +
+      '<div class="plan-top"><span>' + esc(plan.index) + " / " + esc(plan.name) + "</span>" +
+        (plan.featured ? '<span class="plan-flag">Most popular</span>' : "") + "</div>" +
+      '<h3 class="plan-name">' + esc(plan.name) + "</h3>" +
+      '<p class="plan-short">' + esc(plan.short) + "</p>" +
+      '<div class="plan-price"><strong>' + priceText(plan) + "</strong><small>" + esc(plan.priceNote) + "</small></div>" +
+      '<p class="plan-tagline">' + esc(plan.tagline) + "</p>" +
+      '<ul class="plan-feats">' + plan.highlights.map(h => "<li>" + esc(h) + "</li>").join("") + "</ul>" +
+      '<a class="btn ' + (plan.featured ? "btn--red" : "btn--ink") + ' btn--block plan-cta" href="' + ctaHref + '">' + esc(plan.cta) + "</a>" +
+      '<div class="plan-foot">Billed monthly in USD · no card in this demo</div>' +
+    "</article>";
+  }
+
+  window.UI = {
+    url, esc, money, num, fmtDate, fmtDateLong, monthShort, monthLong, daysUntil, fileSize,
+    LOGO_SVG, init, statusPill, STATUS, cover, coverSVG, smartLink, shortLink, releaseRow,
+    barChart, demoNotice, toast, copy, confirm, priceText, planFacts, planCard
+  };
+})();
