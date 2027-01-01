@@ -1,7 +1,4 @@
-/* Sailboat — theme from the Cyntron Records design system.
- * Tokens, fonts, type scale and component shapes follow the real Cyntron CSS
- * (https://cyntron-records.github.io/assets/index-CC_mf6y4.css). Sailboat keeps
- * its own name, logo, pages and copy. */
+/* Sailboat — theme tokens, fonts, type scale and component shapes. */
 
 :root {
   --bg: #fff;
@@ -45,7 +42,7 @@
   color-scheme: light;
 }
 
-/* Dark tokens from the Cyntron stylesheet (prefers-color-scheme: dark). */
+/* Dark tokens (prefers-color-scheme: dark). */
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
@@ -199,7 +196,7 @@ h2 em { font-size: 1.12em; }
 
 /* -------------------------------- header --------------------------------- */
 
-.site-header { z-index: 80; padding: 14px 0 10px; position: sticky; top: 0; }
+.site-header { z-index: 80; padding: 6px 0 8px; position: sticky; top: 0; }
 .site-header::before {
   content: "";
   z-index: -1;
@@ -345,7 +342,7 @@ h2 em { font-size: 1.12em; }
 }
 @media (max-width: 560px) {
   :root { --header-h: 68px; }
-  .site-header { padding: 10px 0 8px; }
+  .site-header { padding: 6px 0 6px; }
   .brand-tag { display: none; }
   .brand-name { font-size: 14.5px; }
   .header-link { display: none; }
