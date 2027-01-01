@@ -485,12 +485,29 @@
     }).join("");
     const fill = $("wiz-progress-fill");
     if (fill) fill.style.width = Math.round(((step + 1) / STEPS.length) * 100) + "%";
-    $("wiz-steps").querySelectorAll("button").forEach(function (b) {
+    const box = $("wiz-steps");
+    box.querySelectorAll("button").forEach(function (b) {
       b.addEventListener("click", function () {
         const n = Number(b.dataset.step);
         if (n < step) { collect(); goTo(n); }
       });
     });
+    // Narrow screens scroll the step bar sideways: keep the active step in view.
+    const active = box.querySelector(".wiz-step.is-active");
+    if (active) {
+      requestAnimationFrame(function () {
+        if (box.scrollWidth <= box.clientWidth + 1) return;
+        const br = box.getBoundingClientRect();
+        const ar = active.getBoundingClientRect();
+        let left = box.scrollLeft;
+        if (ar.left < br.left + 18) left -= (br.left + 18 - ar.left);
+        else if (ar.right > br.right - 24) left += (ar.right - (br.right - 24));
+        if (left !== box.scrollLeft) {
+          const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          box.scrollTo({ left: Math.max(0, left), behavior: reduce ? "auto" : "smooth" });
+        }
+      });
+    }
   }
 
   function goTo(n) {

@@ -466,7 +466,7 @@
     const REVEAL_SEL = [
       ".section-head", ".cell", ".plan-card", ".store-tile", ".faq-item", ".stat-grid > .stat",
       ".panel", ".table-wrap", ".rel-list", ".empty", ".auth-panel", ".auth-aside", ".listen-card",
-      ".wiz-panel", ".prose", ".cta-band .container > *", ".block-title", ".detail-section",
+      ".prose", ".cta-band .container > *", ".block-title", ".detail-section",
       ".calc-grid > *", ".promo-grid > *", ".notice", ".rel-list > *", ".link-row", ".promo-card",
       ".admin-table tbody tr", ".admin-history li", ".split-item", ".detail-main .timeline > *",
       ".media-check", ".admin-count", ".quick-list a", ".store-check"
@@ -489,8 +489,8 @@
     }, { threshold: 0.25 }) : null;
 
     function setupReveal(el) {
-      if (!el || el.dataset.revealDone || el.closest(".hero, .wiz-steps, .toast-wrap, .scroll-progress")) return;
-      if (el.classList.contains("hero-visual") || el.closest(".hero-copy") || el.matches(".wiz-body")) return;
+      if (!el || el.dataset.revealDone || el.closest(".hero, .wiz-panel, .wiz-steps, .toast-wrap, .scroll-progress")) return;
+      if (el.classList.contains("wiz-panel") || el.classList.contains("hero-visual") || el.closest(".hero-copy") || el.matches(".wiz-body")) return;
       el.dataset.revealDone = "1";
       if (!revealIO) return;
       const rect = el.getBoundingClientRect();
@@ -500,6 +500,17 @@
       if (rect.top < window.innerHeight * 0.92 && rect.bottom > 0) return; // already on screen: no flash
       el.classList.add("reveal");
       revealIO.observe(el);
+    }
+
+    // Safety net: anything that still has .reveal but no .is-in after 1.2s is shown.
+    // This covers elements drawn off screen, inside a just-unhidden view, or never observed.
+    let revealSafetyTimer = 0;
+    function revealPendingNow() {
+      document.querySelectorAll(".reveal:not(.is-in)").forEach(function (el) { el.classList.add("is-in"); });
+    }
+    function scheduleRevealSafety() {
+      clearTimeout(revealSafetyTimer);
+      revealSafetyTimer = setTimeout(revealPendingNow, 1200);
     }
 
     function motionScan(scope) {
@@ -513,22 +524,24 @@
         el.dataset.barsDone = "1";
         if (barsIO) barsIO.observe(el); else el.classList.add("is-in");
       });
+      scheduleRevealSafety();
     }
 
     motionScan(document);
 
-    // Watch for content that pages render later (tables, rows, stat cards).
+    // Run setupReveal again after each re-render (new rows, cards, panels, unhidden views).
     if (window.MutationObserver) {
       let pending = false;
       const mo = new MutationObserver(function (muts) {
         if (pending) return;
-        let hasEl = false;
-        for (let i = 0; i < muts.length && !hasEl; i++) {
+        let hasChange = false;
+        for (let i = 0; i < muts.length && !hasChange; i++) {
+          if (muts[i].type === "attributes") { hasChange = true; break; }
           for (let k = 0; k < muts[i].addedNodes.length; k++) {
-            if (muts[i].addedNodes[k].nodeType === 1) { hasEl = true; break; }
+            if (muts[i].addedNodes[k].nodeType === 1) { hasChange = true; break; }
           }
         }
-        if (!hasEl) return;
+        if (!hasChange) return;
         pending = true;
         requestAnimationFrame(function () {
           pending = false;
@@ -536,7 +549,7 @@
           document.querySelectorAll(".dash-nav-inner").forEach(moveNavIndicator);
         });
       });
-      mo.observe(document.body, { childList: true, subtree: true });
+      mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     }
 
     // Gentle 3D tilt of the hero mock card with the pointer.
