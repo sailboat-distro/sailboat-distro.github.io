@@ -26,7 +26,7 @@ window.SBAdmin = (function () {
   function renderNav(active) {
     const host = document.getElementById("admin-nav");
     if (!host) return;
-    const items = [["releases", "Releases", "admin/"], ["accounts", "Accounts", "admin/accounts/"]];
+    const items = [["releases", "Releases", "admin/"], ["payouts", "Payouts", "admin/payouts/"], ["earnings", "Earnings", "admin/earnings/"], ["accounts", "Accounts", "admin/accounts/"]];
     host.innerHTML = '<div class="dash-nav"><div class="container"><nav class="dash-nav-inner" aria-label="Admin">' +
       items.map(function (i) {
         return '<a href="' + UI.url(i[2]) + '"' + (active === i[0] ? ' class="is-active" aria-current="page"' : "") + ">" + i[1] + "</a>";
@@ -52,11 +52,13 @@ window.SBAdmin = (function () {
     const user = SB.requireAuth();
     if (!user) return null;
     UI.init({ active: "admin" });
-    renderNav(active);
     if (!user.isStaff) {
+      const host = document.getElementById("admin-nav");
+      if (host) host.innerHTML = "";
       denied(rootId);
       return null;
     }
+    renderNav(active);
     return user;
   }
 
