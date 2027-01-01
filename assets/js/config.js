@@ -28,6 +28,19 @@
     reviewTime: "2–5 days"
   },
 
+  // Payments (the site owner sets this up).
+  // Paste a payment link for each paid plan from your provider (Stripe Payment
+  // Links, Lemon Squeezy, Paddle, ...). The customer is sent there to pay.
+  // Leave a link empty to use the built-in demo checkout: a pending payment is
+  // saved and can be marked as paid in the dashboard, which switches the plan.
+  // autoConfirm: true lets the buyer mark a link payment as paid in the demo.
+  // Set it to false once your provider confirms payments by webhook.
+  payments: {
+    provider: "demo",
+    links: { basic: "", artist: "", label: "", label_plus: "" },
+    autoConfirm: true
+  },
+
   /* ------------------------------------------------------------------ *
    * PLANS — five plans. Prices are in USD per month.
    *
