@@ -1,4 +1,4 @@
-/* Sailboat — central configuration file.
+/* sailboat — central configuration file.
  *
  * Change plan prices, limits, features, stores and demo settings HERE.
  * Every page reads from this object, so one edit updates the whole site.
@@ -6,12 +6,12 @@
 (function (root) {
   var CFG = {
   brand: {
-    name: "Sailboat",
-    company: "Sailboat",
-    label: "Sailboat",
+    name: "sailboat",
+    company: "sailboat",
+    label: "sailboat",
     supportEmail: "hello@sailboat-distro.github.io",
-    copyright: "© 2026 Sailboat. Music distribution for independent artists and labels.",
-    demoNote: "Demo build: accounts and releases are stored in the Sailboat demo database. No real payments and no real store delivery."
+    copyright: "© 2026 sailboat. Music distribution for independent artists and labels.",
+    demoNote: "Demo build: accounts and releases are stored in the sailboat demo database. No real payments and no real store delivery."
   },
 
   currency: "USD",
@@ -67,7 +67,7 @@
       releaseLimit: 1,
       releaseWindowDays: 5,
       customLabel: false,
-      labelName: "Sailboat",
+      labelName: "sailboat",
       splits: false,
       smartLinks: true,
       artists: 1,
@@ -77,8 +77,8 @@
       fasterPayouts: false,
       pitchHelp: false,
       dedicatedSupport: false,
-      short: "50% royalties · 3 tracks · 1 release every 5 days · Sailboat label",
-      tagline: "Try Sailboat with one release every 5 days and up to 3 tracks per release.",
+      short: "50% royalties · 3 tracks · 1 release every 5 days · sailboat label",
+      tagline: "Try sailboat with one release every 5 days and up to 3 tracks per release.",
       cta: "Start free",
       featured: false,
       highlights: [
@@ -86,7 +86,7 @@
         "Up to 3 tracks per release",
         "1 release every 5 days",
         "Standard release and a smart link per release",
-        "Fixed “Sailboat” label name"
+        "Fixed “sailboat” label name"
       ]
     },
     {
@@ -100,7 +100,7 @@
       releaseLimit: 5,
       releaseWindowDays: 5,
       customLabel: false,
-      labelName: "Sailboat",
+      labelName: "sailboat",
       splits: false,
       smartLinks: true,
       artists: 1,
@@ -110,7 +110,7 @@
       fasterPayouts: false,
       pitchHelp: false,
       dedicatedSupport: false,
-      short: "70% royalties · 10 tracks · 5 releases every 5 days · Sailboat label",
+      short: "70% royalties · 10 tracks · 5 releases every 5 days · sailboat label",
       tagline: "More room to release: up to 10 tracks and 5 releases every 5 days.",
       cta: "Choose Basic",
       featured: false,
@@ -119,7 +119,7 @@
         "Up to 10 tracks per release",
         "5 releases every 5 days",
         "Standard release and a smart link per release",
-        "Fixed “Sailboat” label name"
+        "Fixed “sailboat” label name"
       ]
     },
     {
@@ -233,7 +233,7 @@
       rows: [
         { feature: "Tracks per release", free: "Up to 3", basic: "Up to 10", artist: "Unlimited", label: "Unlimited", label_plus: "Unlimited" },
         { feature: "Releases", free: "1 every 5 days", basic: "5 every 5 days", artist: "Unlimited", label: "Unlimited", label_plus: "Unlimited" },
-        { feature: "Label name", free: "Fixed to “Sailboat”", basic: "Fixed to “Sailboat”", artist: "Your own label name", label: "Your own label name", label_plus: "Your own label name" },
+        { feature: "Label name", free: "Fixed to “sailboat”", basic: "Fixed to “sailboat”", artist: "Your own label name", label: "Your own label name", label_plus: "Your own label name" },
         { feature: "Artists on one account", free: "1", basic: "1", artist: "1", label: "Up to 5", label_plus: "Up to 5" },
         { feature: "Stores & platforms", free: "All 150+", basic: "All 150+", artist: "All 150+", label: "All 150+", label_plus: "All 150+" }
       ]
@@ -309,6 +309,60 @@
   if (typeof window !== "undefined") {
     var ghPages = /\.github\.io$/i.test(location.hostname);
     CFG.apiBase = String(window.SAILBOAT_API || (ghPages ? "https://sailboat-distro-backend-api.onrender.com" : "")).replace(/\/$/, "");
+  }
+
+  // The brand name is always written in lowercase: "sailboat".
+  // Some page copy still says "Sailboat" or "SAILBOAT"; this keeps the visible
+  // text, titles, meta tags and labels lowercase on every page, including
+  // content that scripts render later.
+  if (typeof document !== "undefined") {
+    (function lowercaseBrand() {
+      var TEST = /\b(Sailboat|SAILBOAT)\b/;
+      var ALL = /\b(Sailboat|SAILBOAT)\b/g;
+      var ATTRS = ["aria-label", "title", "alt", "placeholder", "content"];
+      function fix(value) { return value.replace(ALL, "sailboat"); }
+      function fixText(node) {
+        if (!node || node.nodeValue == null || !TEST.test(node.nodeValue)) return;
+        node.nodeValue = fix(node.nodeValue);
+      }
+      function fixAttr(el, name) {
+        if (!el || el.getAttribute == null) return;
+        var v = el.getAttribute(name);
+        if (v && TEST.test(v)) el.setAttribute(name, fix(v));
+      }
+      function walk(el) {
+        if (!el) return;
+        if (el.nodeType === 3) { fixText(el); return; }
+        if (el.nodeType !== 1) return;
+        var tag = el.tagName;
+        if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEXTAREA" || tag === "CODE" || tag === "PRE") return;
+        for (var i = 0; i < ATTRS.length; i++) fixAttr(el, ATTRS[i]);
+        for (var n = el.firstChild; n; n = n.nextSibling) walk(n);
+      }
+      if (document.title && TEST.test(document.title)) document.title = fix(document.title);
+      if (document.head) {
+        var head = document.head.querySelectorAll("title, meta[content], [aria-label], [title]");
+        for (var i = 0; i < head.length; i++) {
+          var h = head[i];
+          if (h.tagName === "TITLE") walk(h);
+          else { fixAttr(h, "content"); fixAttr(h, "aria-label"); fixAttr(h, "title"); }
+        }
+      }
+      if (document.body) walk(document.body);
+      if (window.MutationObserver) {
+        new MutationObserver(function (muts) {
+          for (var m = 0; m < muts.length; m++) {
+            var rec = muts[m];
+            if (rec.type === "characterData") { fixText(rec.target); continue; }
+            if (rec.type === "attributes") { fixAttr(rec.target, rec.attributeName); continue; }
+            for (var k = 0; k < rec.addedNodes.length; k++) walk(rec.addedNodes[k]);
+          }
+        }).observe(document.documentElement, {
+          childList: true, subtree: true, characterData: true,
+          attributes: true, attributeFilter: ATTRS
+        });
+      }
+    })();
   }
 
   // Browser: window.SAILBOAT. Node: module.exports.
