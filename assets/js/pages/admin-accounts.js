@@ -27,7 +27,7 @@
       '<div class="page-head">' +
         '<div><div class="eyebrow">Admin</div><h1>Accounts</h1>' +
         '<p class="page-sub">' + accounts.length + (accounts.length === 1 ? " account" : " accounts") + " · " + staffCount + " staff. Staff accounts can open the admin area and change release status, store delivery and notes.</p></div>" +
-        '<div class="page-actions"><a class="btn" href="' + UI.url("admin/") + '">View releases</a></div>' +
+        '<div class="page-actions"><a class="btn" href="' + UI.url("admin/plans/") + '">Plan requests</a><a class="btn" href="' + UI.url("admin/") + '">View releases</a></div>' +
       "</div>" +
       (accounts.length
         ? '<div class="table-wrap"><table class="table admin-table"><thead><tr><th>Account</th><th>Plan</th><th>Artists</th><th>Releases</th><th>Joined</th><th>Staff access</th></tr></thead><tbody>' + rows + "</tbody></table></div>"
@@ -68,6 +68,6 @@
   }
 
   main.hidden = false;
-  root.innerHTML = '<div class="panel"><p class="hint">Loading accounts…</p></div>';
+  root.innerHTML = '<div class="panel">' + UI.skeleton(4) + "</div>";
   await load();
 })();

@@ -12,6 +12,8 @@
     ["all", "All"],
     ["draft", "Draft"],
     ["in_review", "In review"],
+    ["changes_requested", "Changes requested"],
+    ["approved", "Approved"],
     ["live", "Live"],
     ["taken_down", "Taken down"]
   ];

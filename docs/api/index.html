@@ -24,8 +24,8 @@
           <p>Use the same JSON API that powers the sailboat dashboard. Read your account, create releases, check plan limits, manage billing and request payouts.</p>
         </div>
         <div class="notice">
-          <span class="notice-tag">Demo</span>
-          <div><strong>Demo API.</strong> The live API runs on Render at <code>https://sailboat-distro-backend-api.onrender.com</code>. All data is demo data. There are no API keys yet: the API uses the same login cookie as the site. API access is a plan feature on Artist, Label and Label+.</div>
+          <span class="notice-tag">Live API</span>
+          <div><strong>sailboat API.</strong> The API runs on Render at <code>https://sailboat-distro-backend-api.onrender.com</code>. There are no API keys yet: the API uses the same login cookie as the site. API access is a plan feature on Artist, Label and Label+.</div>
         </div>
 
         <div class="dash-cols dash-cols--even" style="margin-top:22px">
@@ -42,7 +42,7 @@
             <div class="side-stat"><span>Label · $10 / mo</span><strong>API access</strong></div>
             <div class="side-stat"><span>Label+ · $20 / mo</span><strong>API access</strong></div>
             <div class="side-stat"><span>Free · Basic</span><strong>No API access</strong></div>
-            <p class="hint" style="margin-top:10px">API access is included on the three highest plans: Artist, Label and Label+. In this demo the endpoints below are open to any signed-in account; plan checks are listed in <a class="link" href="#plans">Plan limits</a>.</p>
+            <p class="hint" style="margin-top:10px">API access is included on the three highest plans: Artist, Label and Label+. The endpoints below use the signed-in account; plan checks are listed in <a class="link" href="#plans">Plan limits</a>.</p>
           </div>
         </div>
       </div>
@@ -60,7 +60,7 @@
             <div class="panel-head"><h2 class="panel-title">1. Log in</h2></div>
 <pre class="code-block" id="ex-login">curl -i -c cookies.txt \
   -H "Content-Type: application/json" \
-  -d '{"email":"demo@sailboat.example","password":"demo1234"}' \
+  -d '{"email":"you@example.com","password":"your-password"}' \
   https://sailboat-distro-backend-api.onrender.com/api/auth/login</pre>
             <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-login">Copy</button></div>
           </div>
@@ -123,7 +123,7 @@
             <tbody>
               <tr><td><code>POST</code></td><td><code>/api/releases</code></td><td>Create or update a draft, or submit it for review with <code>status: "in_review"</code>. Plan rules and required fields are checked here.</td></tr>
               <tr><td><code>DELETE</code></td><td><code>/api/releases/:id</code></td><td>Delete a draft. Only drafts can be deleted.</td></tr>
-              <tr><td><code>POST</code></td><td><code>/api/releases/:id/action</code></td><td>Change release state. Body: <code>{ "action": "approve" | "takedown" | "relist" }</code> (demo review flow).</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/releases/:id/action</code></td><td>Artist actions for your release. Body: <code>{ "action": "takedown" | "relist" }</code>. Takedown removes a live release from stores. Relist sends a taken-down release back to review. Review decisions (approved, live, changes requested, takedown) are made by staff on <code>/admin/</code> and appear as the release status.</td></tr>
               <tr><td><code>GET</code></td><td><code>/api/releases/:id/audio</code></td><td>Short-lived link or stream for your stored master audio.</td></tr>
               <tr><td><code>GET</code></td><td><code>/api/public/release?slug=...</code></td><td>Public release data for a smart link page. Drafts return <code>null</code>.</td></tr>
               <tr><td><code>GET</code></td><td><code>/api/files/cover?key=...</code></td><td>Cover image stored in object storage. Public with a key.</td></tr>
@@ -136,11 +136,13 @@
           <table class="table">
             <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">What it does</th></tr></thead>
             <tbody>
-              <tr><td><code>GET</code></td><td><code>/api/billing</code></td><td>Current plan, payment history, payment links and <code>autoConfirm</code>.</td></tr>
-              <tr><td><code>POST</code></td><td><code>/api/billing/checkout</code></td><td>Start checkout for a paid plan. Body: <code>{ "plan": "basic" | "artist" | "label" | "label_plus" }</code>. Returns a payment and <code>url</code> (empty in demo checkout).</td></tr>
-              <tr><td><code>POST</code></td><td><code>/api/billing/confirm</code></td><td>Mark a pending payment as paid and switch the plan. Body: <code>{ "id": "pay_..." }</code>. Allowed in demo or when <code>payments.autoConfirm</code> is true.</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/billing</code></td><td>Current plan, payment history, plan requests and payment links.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/billing/checkout</code></td><td>Request a paid plan. Body: <code>{ "plan": "basic" | "artist" | "label" | "label_plus" }</code>. Saves a plan request and returns it with <code>url</code> (your payment link when one is set in config).</td></tr>
+              <tr><td><code>GET</code></td><td><code>/api/plan-requests</code></td><td>Your plan requests and their status.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/plan-requests</code></td><td>Ask for a paid plan. Body: <code>{ "plan": "artist" }</code>. Staff confirm the payment and activate the plan in <code>/admin/plans/</code>.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/plan-requests/:id/cancel</code></td><td>Cancel your pending plan request.</td></tr>
               <tr><td><code>POST</code></td><td><code>/api/billing/cancel</code></td><td>Cancel a pending payment. Body: <code>{ "id": "pay_..." }</code>.</td></tr>
-              <tr><td><code>POST</code></td><td><code>/api/billing/downgrade</code></td><td>Switch to the Free plan now. Pending payments are canceled.</td></tr>
+              <tr><td><code>POST</code></td><td><code>/api/billing/downgrade</code></td><td>Switch to the Free plan now. Pending payments and plan requests are canceled.</td></tr>
               <tr><td><code>POST</code></td><td><code>/api/payouts</code></td><td>Request a payout. Body: <code>{ "amount": 25, "method": "PayPal" }</code>. Minimum is <code>minPayout</code> in config ($10).</td></tr>
             </tbody>
           </table>
@@ -173,32 +175,32 @@
 <pre class="code-block" id="ex-release">curl -b cookies.txt \
   -H "Content-Type: application/json" \
   -d '{
-    "artist": "Demo Artist",
-    "title": "Night Ferry",
+    "artist": "Your Artist Name",
+    "title": "Your Track Title",
     "genre": "Indie Pop",
     "releaseDate": "2027-06-01",
     "stores": ["Spotify", "Apple Music", "YouTube Music"],
-    "tracks": ["Night Ferry"],
+    "tracks": ["Your Track Title"],
     "labelLine": "℗ 2027 sailboat",
-    "copyrightLine": "© 2027 Demo Artist. All rights reserved.",
-    "splits": [{ "name": "Demo Artist", "role": "Primary artist", "percent": 100 }]
+    "copyrightLine": "© 2027 Your Artist Name. All rights reserved.",
+    "splits": [{ "name": "Your Artist Name", "role": "Primary artist", "percent": 100 }]
   }' \
   https://sailboat-distro-backend-api.onrender.com/api/releases</pre>
             <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-release">Copy</button></div>
           </div>
           <div>
-            <div class="panel-head"><h2 class="panel-title">Start checkout</h2></div>
+            <div class="panel-head"><h2 class="panel-title">Request a plan</h2></div>
 <pre class="code-block" id="ex-billing">curl -b cookies.txt \
   -H "Content-Type: application/json" \
   -d '{"plan":"artist"}' \
   https://sailboat-distro-backend-api.onrender.com/api/billing/checkout
 
-# Demo response
-# { "payment": { "id": "pay_...", "plan": "artist",
-#     "amount": 5, "status": "pending", "provider": "demo" },
-#   "url": "", "demo": true }</pre>
+# Response
+# { "planRequest": { "id": "plr_...", "plan": "artist",
+#     "status": "pending" },
+#   "url": "https://...", "requested": true }</pre>
             <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-billing">Copy</button></div>
-            <p class="hint" style="margin-top:10px">When <code>payments.links</code> has a link for the plan, <code>url</code> is that link and the buyer pays there. Then call <code>/api/billing/confirm</code> with the payment <code>id</code> (demo or <code>autoConfirm</code>).</p>
+            <p class="hint" style="margin-top:10px">When <code>payments.links</code> has a link for the plan, <code>url</code> is that link and the buyer pays there. In every case the plan request waits for staff. Staff confirm the payment and activate the plan in <code>/admin/plans/</code>.</p>
           </div>
         </div>
       </div>

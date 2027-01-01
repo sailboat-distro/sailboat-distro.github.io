@@ -84,12 +84,14 @@
             "</div>" +
           "</div>" +
 
-          '<section class="detail-section"><h2>Distribution status</h2>' +
+          '<section class="detail-section"><h2>Review &amp; distribution status</h2>' +
             '<div class="admin-status-form">' +
               '<label class="field"><span>Status</span><select class="select" id="admin-status-select">' + statusOptions(adm.status) + "</select></label>" +
               '<button type="button" class="btn btn--ink" id="admin-status-save">Save status</button>' +
             "</div>" +
-            '<p class="hint">This status is kept in the sailboat database only. Delivery is done by hand in the store dashboard, then marked here.</p>' +
+            '<div class="field" id="admin-review-note-field"' + (adm.status === "changes_requested" ? "" : " hidden") + '><label class="label" for="admin-review-note">Review note for the artist <span class="opt">Sent with “Changes requested”</span></label>' +
+              '<textarea class="textarea" id="admin-review-note" maxlength="1000" placeholder="What should the artist change? This note is shown on the release page and sent by email.">' + UI.esc(rel.reviewNote || "") + "</textarea></div>" +
+            '<p class="hint">Saving a status updates the release for the artist, sends an email notice and posts a Discord alert. Store delivery is done by hand in the store dashboard, then marked under Stores &amp; delivery.</p>' +
           "</section>" +
 
           '<section class="detail-section"><h2>Tracks (' + tracks.length + ")</h2>" +
@@ -104,8 +106,9 @@
               cell("P-line · sound recording", UI.esc(rel.labelLine || "—"), true) +
               cell("C-line · composition", UI.esc(rel.copyrightLine || "—"), true) +
               cell("YouTube credit", '<code class="mono">' + UI.esc(adm.youtubeCredit || ("Provided to YouTube by " + labelName)) + "</code>", true) +
-              cell("Artwork", (rel.coverKey || rel.coverDataUrl) ? "Uploaded cover art" : "Generated cover art (demo)") +
-              cell("Audio file", rel.audioName ? UI.esc(rel.audioName) + (rel.audioSize ? ' <span class="muted">(' + UI.fileSize(rel.audioSize) + ")</span>" : "") : '<span class="muted">No file attached (demo)</span>') +
+              cell("Artwork", (rel.coverKey || rel.coverDataUrl) ? "Uploaded cover art" : "Generated cover art") +
+              cell("Audio file", rel.audioName ? UI.esc(rel.audioName) + (rel.audioSize ? ' <span class="muted">(' + UI.fileSize(rel.audioSize) + ")</span>" : "") : '<span class="muted">No file attached</span>') +
+              cell("Pre-saves", UI.esc(String(Number(adm.presaveCount) || 0)) + " fan" + ((Number(adm.presaveCount) || 0) === 1 ? "" : "s")) +
             "</div>" +
           "</section>" +
 
@@ -126,17 +129,31 @@
   }
 
   function bind(adm) {
+    const statusSel = root.querySelector("#admin-status-select");
+    const noteField = root.querySelector("#admin-review-note-field");
+    if (statusSel && noteField) {
+      statusSel.addEventListener("change", function () {
+        noteField.hidden = statusSel.value !== "changes_requested";
+      });
+    }
     const statusBtn = root.querySelector("#admin-status-save");
     if (statusBtn) {
       statusBtn.addEventListener("click", async function () {
         const sel = root.querySelector("#admin-status-select");
         const status = sel ? sel.value : "";
         if (!status) return;
+        const noteEl = root.querySelector("#admin-review-note");
+        const note = noteEl ? noteEl.value.trim() : "";
+        if (status === "changes_requested" && !note) {
+          UI.toast("Write a short note so the artist knows what to change.", "error");
+          if (noteEl) noteEl.focus();
+          return;
+        }
         statusBtn.disabled = true;
-        const res = await SB.api("POST", "admin/releases/" + encodeURIComponent(id) + "/status", { status: status });
+        const res = await SB.api("POST", "admin/releases/" + encodeURIComponent(id) + "/status", { status: status, note: note });
         statusBtn.disabled = false;
         if (!res.ok) { UI.toast(res.error || "Could not save the status.", "error"); return; }
-        UI.toast(res.unchanged ? "Status is already " + A.STATUS_LABELS[status] + "." : "Status changed to " + A.STATUS_LABELS[status] + ".");
+        UI.toast(res.unchanged ? "Status is already " + A.STATUS_LABELS[status] + "." : "Status changed to " + A.STATUS_LABELS[status] + ". The artist was notified.");
         await load();
       });
     }
@@ -189,6 +206,6 @@
 
   main.hidden = false;
   if (!id) { root.innerHTML = notFound("No release ID was given."); return; }
-  root.innerHTML = '<div class="panel"><p class="hint">Loading release…</p></div>';
+  root.innerHTML = '<div class="panel">' + UI.skeleton(5) + "</div>";
   await load();
 })();

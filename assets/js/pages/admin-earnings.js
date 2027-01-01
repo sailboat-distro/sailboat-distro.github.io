@@ -44,7 +44,7 @@
         '<p class="page-sub">Enter the monthly artist earnings for each release. Artist balances on the Payouts page are calculated from these rows. Real sales reports come from SpaceMedia later.</p></div>' +
         '<div class="page-actions"><a class="btn" href="' + UI.url("admin/payouts/") + '">Payouts</a><a class="btn" href="' + UI.url("admin/") + '">View releases</a></div>' +
       "</div>" +
-      UI.demoNotice("These are manual earnings figures. Enter the amount the artist earns for the month (after sailboat's share). A saved row replaces the old amount for the same release and month.") +
+      UI.note("Enter the amount the artist earns for the month (after sailboat's share), taken from the store report. A saved row replaces the old amount for the same release and month.", "Manual figures") +
       '<div class="finance-grid">' +
         '<div class="panel">' +
           '<div class="panel-head"><h2 class="panel-title">Enter one month</h2><span class="mono-label">Manual</span></div>' +
@@ -60,9 +60,9 @@
         "</div>" +
         '<div class="panel">' +
           '<div class="panel-head"><h2 class="panel-title">CSV import</h2><span class="mono-label">Bulk</span></div>' +
-          '<p class="hint" style="margin-bottom:10px">Columns: <code class="mono">release_id,month,amount</code>. One row per release and month. Example:<br><code class="mono">rel_night_ferry,2026-11,240.80</code></p>' +
+          '<p class="hint" style="margin-bottom:10px">Columns: <code class="mono">release_id,month,amount</code>. One row per release and month. Example:<br><code class="mono">rel_abc123def456,2026-11,240.80</code></p>' +
           '<div class="field"><label class="label" for="csv-file">Pick a CSV file <span class="opt">Optional</span></label><input class="input" id="csv-file" type="file" accept=".csv,text/csv"></div>' +
-          '<div class="field"><label class="label" for="csv-text">Or paste CSV rows</label><textarea class="textarea csv-box" id="csv-text" placeholder="release_id,month,amount&#10;rel_night_ferry,2026-11,240.80"></textarea></div>' +
+          '<div class="field"><label class="label" for="csv-text">Or paste CSV rows</label><textarea class="textarea csv-box" id="csv-text" placeholder="release_id,month,amount&#10;rel_abc123def456,2026-11,240.80"></textarea></div>' +
           '<div class="form-actions"><button type="button" class="btn btn--ink" id="csv-import">Import CSV</button><span class="hint">Bad rows are skipped and listed below.</span></div>' +
           resultNote +
         "</div>" +
@@ -70,7 +70,7 @@
       '<div class="block-title">Recorded earnings (' + earnings.length + ")</div>" +
       (earnings.length
         ? '<div class="table-wrap"><table class="table admin-table"><thead><tr><th>Release</th><th>Month</th><th class="num">Artist earnings</th><th>Last updated</th></tr></thead><tbody>' + rows + "</tbody></table></div>"
-        : '<div class="empty"><div class="eyebrow">No earnings yet</div><h3>No monthly figures are entered.</h3><p>Use the form or paste CSV rows above. Demo earnings are seeded for the demo artist on a fresh database.</p></div>');
+        : '<div class="empty"><div class="eyebrow">No earnings yet</div><h3>No monthly figures are entered.</h3><p>Use the form or paste CSV rows above to record the first monthly report.</p></div>');
 
     bind();
   }
@@ -140,6 +140,6 @@
   }
 
   main.hidden = false;
-  root.innerHTML = '<div class="panel"><p class="hint">Loading earnings…</p></div>';
+  root.innerHTML = '<div class="panel">' + UI.skeleton(4) + "</div>";
   await load();
 })();

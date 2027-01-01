@@ -237,7 +237,7 @@
     const cols = [
       { title: "Sailboat", links: [["How it works", "#how-it-works"], ["Stores", "#stores"], ["Plans & pricing", "plans/"], ["Create account", "signup/"], ["Log in", "login/"]] },
       { title: "Dashboard", links: dashLinks },
-      { title: "Tools", links: [["Split calculator", "tools/split-calculator/"], ["Promo kit", "promo/"], ["API docs", "docs/api/"], ["Sample smart link", "listen/?r=mara-vell-night-ferry"]] },
+      { title: "Tools", links: [["Split calculator", "tools/split-calculator/"], ["Promo kit", "promo/"], ["API docs", "docs/api/"]] },
       { title: "Legal", links: [["Terms of service", "terms/"], ["Privacy policy", "privacy/"]] }
     ];
     const colHtml = cols.map(c =>
@@ -252,7 +252,6 @@
             '<a class="brand" href="' + url("") + '" aria-label="Sailboat home">' + LOGO_SVG +
               '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">Music distribution</span></span></a>' +
             '<p>Music distribution for independent artists and labels.</p>' +
-            '<p class="footer-demo">' + esc(CFG.brand.demoNote) + "</p>" +
           "</div>" + colHtml +
         "</div>" +
         '<div class="footer-bottom">' +
@@ -277,8 +276,36 @@
     host.className = "dash-nav";
     host.innerHTML = '<div class="container"><nav class="dash-nav-inner" aria-label="Dashboard">' +
       items.map(i => '<a href="' + url(i[2]) + '"' + (active === i[0] ? ' class="is-active" aria-current="page"' : "") + ">" + i[1] + "</a>").join("") +
-      "</nav></div>";
+      '</nav></div>';
+    moveNavIndicator(host.querySelector(".dash-nav-inner"));
   }
+
+  // Sliding accent bar under the active dashboard or admin nav link.
+  function moveNavIndicator(nav) {
+    if (!nav) return;
+    let ind = nav.querySelector(".dash-ind");
+    if (!ind) {
+      ind = document.createElement("span");
+      ind.className = "dash-ind";
+      ind.setAttribute("aria-hidden", "true");
+      nav.appendChild(ind);
+    }
+    const link = nav.querySelector("a.is-active");
+    if (!link) { ind.style.width = "0px"; return; }
+    const left = link.offsetLeft;
+    const width = link.offsetWidth;
+    ind.style.width = width + "px";
+    ind.style.transform = "translateX(" + left + "px)";
+    const show = () => { if (link.classList.contains("is-active")) { ind.style.width = link.offsetWidth + "px"; ind.style.transform = "translateX(" + link.offsetLeft + "px)"; } };
+    if (!nav.dataset.indBound) {
+      nav.dataset.indBound = "1";
+      window.addEventListener("resize", show);
+      nav.addEventListener("scroll", show, { passive: true });
+    }
+  }
+  window.addEventListener("resize", function () {
+    document.querySelectorAll(".dash-nav-inner").forEach(moveNavIndicator);
+  });
 
   /* ------------------------------ experience ------------------------------- */
 
@@ -322,6 +349,7 @@
     window.addEventListener("resize", onScroll);
 
     if (calm) return;
+    document.documentElement.classList.add("has-motion");
 
     // Click ripples on buttons and controls.
     const HOSTS = ".btn, .store-btn, .icon-btn, .back-link, .header-link, .tab, .theme-opt, .nav-toggle, .chip";
@@ -340,45 +368,174 @@
       setTimeout(() => s.remove(), 650);
     });
 
-    // Count-up numbers (hero stats and dashboard stat values).
-    const nums = document.querySelectorAll(".s-big, .stat-value");
-    if (nums.length && "IntersectionObserver" in window) {
-      const fmt = (v, dec, commas) => {
-        const s = dec ? v.toFixed(dec) : String(Math.round(v));
-        if (!commas) return s;
-        const parts = s.split(".");
-        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-        return parts.join(".");
-      };
-      nums.forEach(el => {
-        if (el.children.length) return;
-        const raw = el.textContent.trim();
-        const m = raw.match(/\d[\d,]*(?:\.\d+)?/);
-        if (!m) return;
-        const numStr = m[0];
-        const target = parseFloat(numStr.replace(/,/g, ""));
-        if (!isFinite(target) || target === 0) return;
-        const dec = numStr.indexOf(".") >= 0 ? numStr.split(".")[1].length : 0;
-        const commas = numStr.indexOf(",") >= 0;
-        const before = raw.slice(0, m.index);
-        const after = raw.slice(m.index + numStr.length);
-        const run = () => {
-          const start = performance.now();
-          const tick = now => {
-            const t = Math.min(1, (now - start) / 1100);
-            const eased = 1 - Math.pow(1 - t, 3);
-            el.textContent = before + fmt(target * eased, dec, commas) + after;
-            if (t < 1) requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-        };
-        const io = new IntersectionObserver(es => {
-          es.forEach(en => {
-            if (en.isIntersecting) { io.disconnect(); run(); }
-          });
-        }, { threshold: 0.4 });
-        io.observe(el);
+    // Living hero: drifting SVG waves and floating shapes (landing page).
+    const hero = document.querySelector(".hero");
+    if (hero && !hero.querySelector(".hero-waves")) {
+      const waves = document.createElement("div");
+      waves.className = "hero-waves";
+      waves.setAttribute("aria-hidden", "true");
+      waves.innerHTML =
+        '<svg viewBox="0 0 1440 220" preserveAspectRatio="none" aria-hidden="true">' +
+          '<path class="hw-3" d="M0 150 Q180 110 360 150 T720 150 T1080 150 T1440 150 V220 H0Z"/>' +
+          '<path class="hw-2" d="M0 120 Q180 80 360 120 T720 120 T1080 120 T1440 120 V220 H0Z"/>' +
+          '<path class="hw-1" d="M0 90 Q180 55 360 90 T720 90 T1080 90 T1440 90 V220 H0Z"/>' +
+        "</svg>";
+      hero.appendChild(waves);
+      ["a", "b", "c"].forEach(function (k) {
+        const s = document.createElement("span");
+        s.className = "hero-shape hero-shape--" + k;
+        s.setAttribute("aria-hidden", "true");
+        hero.appendChild(s);
       });
+    }
+
+    // Connecting line across the three step cards on the home page.
+    const stepsGrid = document.querySelector("#how-it-works .grid-lines--3");
+    if (stepsGrid && !stepsGrid.querySelector(".steps-connector")) {
+      const line = document.createElement("div");
+      line.className = "steps-connector";
+      line.setAttribute("aria-hidden", "true");
+      stepsGrid.appendChild(line);
+      if ("IntersectionObserver" in window) {
+        const sio = new IntersectionObserver(function (es) {
+          es.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add("is-in"); sio.disconnect(); } });
+        }, { threshold: 0.25 });
+        sio.observe(stepsGrid);
+      } else line.classList.add("is-in");
+    }
+
+    // Gentle parallax on the hero as the page scrolls (transform only).
+    if (hero) {
+      const hv = hero.querySelector(".hero-visual");
+      const hw = hero.querySelector(".hero-waves");
+      let pRaf = 0;
+      const parallax = () => {
+        pRaf = 0;
+        const y = window.scrollY || 0;
+        if (y > window.innerHeight * 1.3) return;
+        if (hv) hv.style.translate = "0 " + (y * -0.05).toFixed(1) + "px";
+        if (hw) hw.style.translate = "0 " + (y * 0.12).toFixed(1) + "px";
+      };
+      window.addEventListener("scroll", () => { if (!pRaf) pRaf = requestAnimationFrame(parallax); }, { passive: true });
+      parallax();
+    }
+
+    // Count-up numbers. Handles hero stats, dashboard values and admin counts,
+    // including ones rendered later.
+    const fmtNum = (v, dec, commas) => {
+      const s = dec ? v.toFixed(dec) : String(Math.round(v));
+      if (!commas) return s;
+      const parts = s.split(".");
+      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+      return parts.join(".");
+    };
+    function setupCountUp(el) {
+      if (!el || el.children.length || el.dataset.countDone) return;
+      const raw = el.textContent.trim();
+      const m = raw.match(/\d[\d,]*(?:\.\d+)?/);
+      if (!m) return;
+      const numStr = m[0];
+      const target = parseFloat(numStr.replace(/,/g, ""));
+      if (!isFinite(target) || target === 0) return;
+      el.dataset.countDone = "1";
+      const dec = numStr.indexOf(".") >= 0 ? numStr.split(".")[1].length : 0;
+      const commas = numStr.indexOf(",") >= 0;
+      const before = raw.slice(0, m.index);
+      const after = raw.slice(m.index + numStr.length);
+      const run = () => {
+        const start = performance.now();
+        const tick = now => {
+          const t = Math.min(1, (now - start) / 1000);
+          const eased = 1 - Math.pow(1 - t, 3);
+          el.textContent = before + fmtNum(target * eased, dec, commas) + after;
+          if (t < 1) requestAnimationFrame(tick);
+          else el.textContent = raw;
+        };
+        requestAnimationFrame(tick);
+      };
+      if (!("IntersectionObserver" in window)) { run(); return; }
+      const io = new IntersectionObserver(es => {
+        es.forEach(en => { if (en.isIntersecting) { io.disconnect(); run(); } });
+      }, { threshold: 0.35 });
+      io.observe(el);
+    }
+
+    /* ------------ scroll reveal, stagger, bars, counts (dynamic) ------------ */
+
+    const REVEAL_SEL = [
+      ".section-head", ".cell", ".plan-card", ".store-tile", ".faq-item", ".stat-grid > .stat",
+      ".panel", ".table-wrap", ".rel-list", ".empty", ".auth-panel", ".auth-aside", ".listen-card",
+      ".wiz-panel", ".prose", ".cta-band .container > *", ".block-title", ".detail-section",
+      ".calc-grid > *", ".promo-grid > *", ".notice", ".rel-list > *", ".link-row", ".promo-card",
+      ".admin-table tbody tr", ".admin-history li", ".split-item", ".detail-main .timeline > *",
+      ".media-check", ".admin-count", ".quick-list a", ".store-check"
+    ].join(",");
+    const revealIO = "IntersectionObserver" in window ? new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) {
+          en.target.classList.add("is-in");
+          revealIO.unobserve(en.target);
+        }
+      });
+    }, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" }) : null;
+    const barsIO = "IntersectionObserver" in window ? new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) {
+          en.target.classList.add("is-in");
+          barsIO.unobserve(en.target);
+        }
+      });
+    }, { threshold: 0.25 }) : null;
+
+    function setupReveal(el) {
+      if (!el || el.dataset.revealDone || el.closest(".hero, .wiz-steps, .toast-wrap, .scroll-progress")) return;
+      if (el.classList.contains("hero-visual") || el.closest(".hero-copy") || el.matches(".wiz-body")) return;
+      el.dataset.revealDone = "1";
+      if (!revealIO) return;
+      const rect = el.getBoundingClientRect();
+      const siblings = el.parentElement ? Array.from(el.parentElement.children) : [el];
+      const idx = siblings.indexOf(el);
+      el.style.setProperty("--d", Math.min(idx, 9) * 55 + "ms");
+      if (rect.top < window.innerHeight * 0.92 && rect.bottom > 0) return; // already on screen: no flash
+      el.classList.add("reveal");
+      revealIO.observe(el);
+    }
+
+    function motionScan(scope) {
+      const root = scope && scope.nodeType === 1 ? scope : document.body;
+      if (!root) return;
+      if (root.matches && root.matches(REVEAL_SEL)) setupReveal(root);
+      root.querySelectorAll(REVEAL_SEL).forEach(setupReveal);
+      root.querySelectorAll(".s-big, .stat-value, .count-value").forEach(setupCountUp);
+      root.querySelectorAll(".bars, .share").forEach(function (el) {
+        if (el.dataset.barsDone) return;
+        el.dataset.barsDone = "1";
+        if (barsIO) barsIO.observe(el); else el.classList.add("is-in");
+      });
+    }
+
+    motionScan(document);
+
+    // Watch for content that pages render later (tables, rows, stat cards).
+    if (window.MutationObserver) {
+      let pending = false;
+      const mo = new MutationObserver(function (muts) {
+        if (pending) return;
+        let hasEl = false;
+        for (let i = 0; i < muts.length && !hasEl; i++) {
+          for (let k = 0; k < muts[i].addedNodes.length; k++) {
+            if (muts[i].addedNodes[k].nodeType === 1) { hasEl = true; break; }
+          }
+        }
+        if (!hasEl) return;
+        pending = true;
+        requestAnimationFrame(function () {
+          pending = false;
+          motionScan(document);
+          document.querySelectorAll(".dash-nav-inner").forEach(moveNavIndicator);
+        });
+      });
+      mo.observe(document.body, { childList: true, subtree: true });
     }
 
     // Gentle 3D tilt of the hero mock card with the pointer.
@@ -445,7 +602,7 @@
 
   /* ------------------------------- statuses ------------------------------- */
 
-  const STATUS = { draft: "Draft", in_review: "In review", live: "Live", taken_down: "Taken down" };
+  const STATUS = { draft: "Draft", in_review: "In review", approved: "Approved", changes_requested: "Changes requested", live: "Live", taken_down: "Taken down" };
   function statusPill(s) {
     return '<span class="pill pill--' + esc(s) + '">' + esc(STATUS[s] || s) + "</span>";
   }
@@ -541,14 +698,13 @@
   function releaseRow(rel) {
     const rep = SB.reportFor(rel);
     const feat = rel.featuring ? " feat. " + esc(rel.featuring) : "";
-    const streamsTxt = rep.totalStreams ? num(rep.totalStreams) : (rep.awaiting ? "Pending" : "—");
-    const earnTxt = rep.totalEarnings ? money(rep.totalEarnings) : (rep.awaiting ? "Pending" : "—");
+    const earnTxt = rep.totalEarnings ? money(rep.totalEarnings) : (rep.monthly.length ? money(0) : "—");
     return '<a class="rel-row" href="' + url("dashboard/release/") + "?id=" + encodeURIComponent(rel.id) + '">' +
       cover(rel, "cover--thumb") +
       '<div class="rel-main"><div class="rel-title">' + esc(rel.title) + "</div>" +
         '<div class="rel-meta">' + esc(rel.artist) + feat + " · " + esc(rel.genre || "No genre") + " · " + fmtDate(rel.releaseDate) +
         ((rel.tracks && rel.tracks.length > 1) ? " · " + rel.tracks.length + " tracks" : "") + "</div></div>" +
-      '<div class="rel-col"><span class="rel-col-label">Streams</span><span class="rel-col-val">' + streamsTxt + "</span></div>" +
+      '<div class="rel-col"><span class="rel-col-label">Reports</span><span class="rel-col-val">' + (rep.monthly.length ? rep.monthly.length + (rep.monthly.length === 1 ? " month" : " months") : "—") + "</span></div>" +
       '<div class="rel-col"><span class="rel-col-label">Earnings</span><span class="rel-col-val">' + earnTxt + "</span></div>" +
       '<div class="rel-status">' + statusPill(rel.status) + "</div>" +
       '<span class="rel-arrow" aria-hidden="true">→</span>' +
@@ -575,8 +731,14 @@
 
   /* ------------------------------ small widgets ---------------------------- */
 
-  function demoNotice(html, plain) {
-    return '<div class="notice' + (plain ? " notice--plain" : "") + '"><span class="notice-tag">Demo</span><div>' + html + "</div></div>";
+  function note(html, tag, plain) {
+    return '<div class="notice' + (plain ? " notice--plain" : "") + '"><span class="notice-tag">' + esc(tag || "Note") + "</span><div>" + html + "</div></div>";
+  }
+  function skeleton(rows) {
+    const n = rows || 3;
+    let out = '<div class="skeleton-wrap" aria-hidden="true">';
+    for (let i = 0; i < n; i++) out += '<div class="skeleton skeleton--row"></div>';
+    return out + "</div>";
   }
 
   function toast(msg, kind) {
@@ -681,13 +843,13 @@
       '<p class="plan-tagline">' + esc(plan.tagline) + "</p>" +
       '<ul class="plan-feats">' + plan.highlights.map(h => "<li>" + esc(h) + "</li>").join("") + "</ul>" +
       '<a class="btn ' + (plan.featured ? "btn--red" : "btn--ink") + ' btn--block plan-cta" href="' + ctaHref + '">' + esc(plan.cta) + "</a>" +
-      '<div class="plan-foot">Billed monthly in USD · no card in this demo</div>' +
+      '<div class="plan-foot">Billed monthly in USD · cancel anytime</div>' +
     "</article>";
   }
 
   window.UI = {
     url, esc, money, num, fmtDate, fmtDateLong, monthShort, monthLong, daysUntil, fileSize,
     LOGO_SVG, init, statusPill, STATUS, cover, coverSVG, smartLink, shortLink, releaseRow,
-    barChart, demoNotice, toast, copy, confirm, priceText, planFacts, planCard
+    barChart, note, skeleton, toast, copy, confirm, priceText, planFacts, planCard, moveNavIndicator
   };
 })();

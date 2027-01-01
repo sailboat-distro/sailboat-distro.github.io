@@ -6,7 +6,7 @@
 const net = require("net");
 const tls = require("tls");
 
-const DEFAULT_FROM = "hello@sailboat-distro.github.io";
+const DEFAULT_FROM = "hello@sailboat.us.ci";
 
 function config() {
   const host = String(process.env.SMTP_HOST || "").trim();

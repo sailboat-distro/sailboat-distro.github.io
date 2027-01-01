@@ -24,8 +24,10 @@
       const future = (UI.daysUntil(rel.releaseDate) || 0) > 0;
       let note = future ? "Pre-save page" : "Listen page";
       if (rel.status === "draft") note = "Not submitted yet";
+      if (rel.status === "changes_requested") note = "Changes requested";
       if (rel.status === "taken_down") note = "Taken down";
       if (rel.status === "in_review") note = "Pre-save page (in review)";
+      if (rel.status === "approved") note = "Pre-save page (approved)";
       return '<div class="link-row">' +
         UI.cover(rel, "cover--thumb") +
         '<div class="rel-main">' +
@@ -47,7 +49,6 @@
       '<p class="page-sub">One link per release. Before release day it is a pre-save page; on release day it becomes a listen page.</p></div>' +
       '<div class="page-actions"><a class="btn btn--red" href="../new/">+ New release</a></div>' +
     "</div>" +
-    UI.demoNotice("Smart links open a real page on this demo site. Store buttons on that page only show a demo message.") +
     list +
     '<div class="panel mt-24">' +
       '<div class="panel-head"><h2 class="panel-title">How to use smart links</h2></div>' +

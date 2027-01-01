@@ -74,8 +74,8 @@
     root.innerHTML =
       '<div class="page-head">' +
         '<div><div class="eyebrow">Admin</div><h1>Releases</h1>' +
-        '<p class="page-sub">Every release from every account, newest first. Status changes here are stored in the sailboat database and do not contact any store.</p></div>' +
-        '<div class="page-actions"><a class="btn" href="' + UI.url("admin/accounts/") + '">View accounts</a></div>' +
+        '<p class="page-sub">Every release from every account, newest first. Review decisions here set the artist\'s release status, send the email notice and post a Discord alert. Store delivery is done by hand in the store dashboard and marked on each release.</p></div>' +
+        '<div class="page-actions"><a class="btn" href="' + UI.url("admin/plans/") + '">Plan requests</a><a class="btn" href="' + UI.url("admin/accounts/") + '">View accounts</a></div>' +
       "</div>" +
       '<div class="panel" style="margin-bottom:20px" id="discord-panel">' +
         '<div class="panel-head"><h2 class="panel-title">Discord alerts</h2><span class="mono-label" id="discord-state">Loading…</span></div>' +
@@ -89,7 +89,7 @@
       '<div class="admin-counts" id="admin-counts" role="group" aria-label="Releases by status"></div>' +
       '<div class="panel" style="margin-bottom:20px">' +
         '<div class="admin-filters">' +
-          '<label class="field"><span>Search title or artist</span><input class="input" id="admin-q" type="search" placeholder="e.g. night ferry or mara vell" autocomplete="off"></label>' +
+          '<label class="field"><span>Search account, title or artist</span><input class="input" id="admin-q" type="search" placeholder="Search by name, title or email" autocomplete="off"></label>' +
           '<label class="field"><span>Status</span><select class="select" id="admin-status"><option value="">All statuses</option>' + statusOpts + "</select></label>" +
           '<label class="field"><span>Plan</span><select class="select" id="admin-plan"><option value="">All plans</option>' + planOpts + "</select></label>" +
           '<label class="field"><span>Sort by date</span><select class="select" id="admin-sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>' +
@@ -215,4 +215,5 @@
   }
   state.releases = Array.isArray(res.releases) ? res.releases : [];
   renderList();
+  if (window.UI && UI.observeReveals) UI.observeReveals(root);
 })();

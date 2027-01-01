@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS payments (
   plan text NOT NULL,
   amount numeric(12, 2) NOT NULL CHECK (amount >= 0),
   status text NOT NULL DEFAULT 'pending',
-  provider text NOT NULL DEFAULT 'demo',
+  provider text NOT NULL DEFAULT 'manual',
   created_at timestamptz NOT NULL DEFAULT now(),
   paid_at timestamptz
 );
@@ -148,3 +148,17 @@ CREATE TABLE IF NOT EXISTS promo_requests (
 );
 CREATE INDEX IF NOT EXISTS promo_requests_created_idx ON promo_requests(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS promo_requests_user_idx ON promo_requests(user_id, created_at DESC);
+
+-- Plan requests: an artist asks for a paid plan, staff activate it after payment.
+CREATE TABLE IF NOT EXISTS plan_requests (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan text NOT NULL,
+  status text NOT NULL DEFAULT 'pending',
+  note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS plan_requests_created_idx ON plan_requests(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS plan_requests_user_idx ON plan_requests(user_id, created_at DESC);

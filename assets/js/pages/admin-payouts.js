@@ -61,7 +61,7 @@
         '<p class="page-sub">' + payouts.length + (payouts.length === 1 ? " payout request" : " payout requests") + " · " + pending.length + " pending (" + money(pendingTotal) + "). Mark each request paid or rejected after you send or refuse the money.</p></div>" +
         '<div class="page-actions"><a class="btn" href="' + UI.url("admin/earnings/") + '">Earnings</a><a class="btn" href="' + UI.url("admin/") + '">View releases</a></div>' +
       "</div>" +
-      UI.demoNotice("Demo payouts: no payment provider is connected and no money moves from this page. Paying an artist outside sailboat? Mark the request paid here to update the balance and send the email.") +
+      UI.note("No payment provider is connected yet. Send the money from your own PayPal, bank or Wise account, then mark the request paid here to update the balance and send the email.", "Manual payouts") +
       (payouts.length
         ? '<div class="table-wrap"><table class="table admin-table"><thead><tr><th>Account</th><th class="num">Amount</th><th>Method</th><th>Date</th><th>Status</th><th>Action</th></tr></thead><tbody>' + rows + "</tbody></table></div>"
         : '<div class="empty"><div class="eyebrow">No payout requests</div><h3>No artist has requested a payout yet.</h3><p>Requests appear here as soon as an artist asks for a payout.</p></div>') +
@@ -111,6 +111,6 @@
   }
 
   main.hidden = false;
-  root.innerHTML = '<div class="panel"><p class="hint">Loading payouts…</p></div>';
+  root.innerHTML = '<div class="panel">' + UI.skeleton(4) + "</div>";
   await load();
 })();

@@ -9,7 +9,7 @@
 })(typeof window !== "undefined" ? window : globalThis, function () {
   "use strict";
 
-  // Old plan ids from earlier demo builds map to the current plans.
+  // Old plan ids from earlier builds map to the current plans.
   const LEGACY_PLANS = { musician: "artist" };
   const DAY_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -127,7 +127,7 @@
       const now = Date.now();
       const recent = (releases || []).filter(function (r) {
         if (!r || r.userId !== user.id || r.id === rel.id || !r.submittedAt) return false;
-        if (r.status !== "in_review" && r.status !== "live" && r.status !== "taken_down") return false;
+        if (r.status !== "in_review" && r.status !== "approved" && r.status !== "live" && r.status !== "taken_down") return false;
         const t = new Date(r.submittedAt).getTime();
         return isFinite(t) && now - t < wd * 86400000;
       });

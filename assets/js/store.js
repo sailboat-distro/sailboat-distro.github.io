@@ -13,7 +13,7 @@
   const root = document.documentElement.dataset.root || "";
   const MONTH_END = REPORT.MONTH_END;
 
-  const state = { user: null, releases: [], payouts: [], payments: [], publicRelease: null, loadError: "" };
+  const state = { user: null, releases: [], payouts: [], earnings: [], payments: [], planRequests: [], publicRelease: null, loadError: "" };
   let initPromise = null;
 
   function clone(v) { return v === undefined ? v : JSON.parse(JSON.stringify(v)); }
@@ -81,6 +81,8 @@
       state.user = res.user || null;
       state.releases = Array.isArray(res.releases) ? res.releases : [];
       state.payouts = Array.isArray(res.payouts) ? res.payouts : [];
+      state.earnings = Array.isArray(res.earnings) ? res.earnings : [];
+      state.planRequests = Array.isArray(res.planRequests) ? res.planRequests : [];
       state.loadError = "";
     } else if (state.loadError !== res.error) {
       state.loadError = res.error;
@@ -113,7 +115,7 @@
     });
     if (!res.ok) return res;
     await refresh();
-    return { ok: true, user: state.user };
+    return { ok: true, user: state.user, planRequest: res.planRequest || null };
   }
 
   async function logout() {
@@ -121,6 +123,8 @@
     state.user = null;
     state.releases = [];
     state.payouts = [];
+    state.earnings = [];
+    state.planRequests = [];
     state.payments = [];
     state.publicRelease = null;
     return res.ok ? { ok: true } : res;
@@ -237,12 +241,15 @@
 
   /* ------------------------------- royalties ------------------------------ */
 
-  function reportFor(rel) { return REPORT.reportFor(rel, CFG); }
+  function reportFor(rel) { return REPORT.reportFor(rel, state.earnings); }
+  function earningsFor(relId) {
+    return state.earnings.filter(function (e) { return e.releaseId === relId; }).slice().sort(function (a, b) { return String(a.month).localeCompare(String(b.month)); });
+  }
 
   function accountSummary(userId) {
     const rels = listReleases(userId);
     const payouts = state.payouts.filter(function (p) { return p.userId === userId; });
-    return REPORT.summarize(rels, payouts, CFG);
+    return REPORT.summarize(rels, payouts, state.earnings);
   }
 
   function listPayouts(userId) {
@@ -299,29 +306,27 @@
 
   /* ------------------------------- billing -------------------------------- */
 
-  // Load the signed-in user's plan and payment history.
+  // Load the signed-in user's plan, plan requests and payment history.
   async function loadBilling() {
     const res = await api("GET", "billing");
-    if (res.ok) state.payments = Array.isArray(res.payments) ? res.payments : [];
+    if (res.ok) {
+      state.payments = Array.isArray(res.payments) ? res.payments : [];
+      state.planRequests = Array.isArray(res.planRequests) ? res.planRequests : [];
+    }
     return res;
   }
   function listPayments() {
     return state.payments.slice().sort(function (a, b) { return String(b.createdAt || "").localeCompare(String(a.createdAt || "")); });
   }
-  // Start checkout for a paid plan. Returns { ok, payment, url, demo }.
-  // url is set when a payment link is configured; demo is true for demo checkout.
+  function listPlanRequests() {
+    return state.planRequests.slice();
+  }
+  // Request a paid plan. Opens the payment link when one is configured and
+  // saves a plan request. Staff activate the plan after they confirm payment.
   async function startCheckout(plan) {
     const res = await api("POST", "billing/checkout", { plan: plan });
     if (res.ok && res.payment) state.payments.unshift(res.payment);
-    return res;
-  }
-  // Mark a pending payment as paid and switch the plan (demo or autoConfirm).
-  async function confirmPayment(id) {
-    const res = await api("POST", "billing/confirm", { id: id });
-    if (res.ok) {
-      if (res.user) state.user = res.user;
-      await loadBilling();
-    }
+    if (res.ok && res.planRequest) state.planRequests.unshift(res.planRequest);
     return res;
   }
   async function cancelPayment(id) {
@@ -329,7 +334,12 @@
     if (res.ok) await loadBilling();
     return res;
   }
-  // Downgrade to Free right away. Paid plans switch after a confirmed payment.
+  async function cancelPlanRequest(id) {
+    const res = await api("POST", "plan-requests/" + encodeURIComponent(id) + "/cancel", {});
+    if (res.ok) await loadBilling();
+    return res;
+  }
+  // Downgrade to Free right away. Paid plans switch after staff confirm payment.
   async function downgradeToFree() {
     const res = await api("POST", "billing/downgrade", {});
     if (res.ok && res.user) {
@@ -349,8 +359,9 @@
     uniqueSlug: uniqueSlug, saveRelease: saveRelease, deleteRelease: deleteRelease, releaseAction: releaseAction,
     newUPC: newUPC, newISRC: newISRC, coverPresets: coverPresets, randomCover: randomCover,
     listPayouts: listPayouts, reportFor: reportFor, accountSummary: accountSummary, requestPayout: requestPayout,
-    loadBilling: loadBilling, listPayments: listPayments, startCheckout: startCheckout, confirmPayment: confirmPayment,
-    cancelPayment: cancelPayment, downgradeToFree: downgradeToFree,
+    loadBilling: loadBilling, listPayments: listPayments, listPlanRequests: listPlanRequests, startCheckout: startCheckout,
+    cancelPayment: cancelPayment, cancelPlanRequest: cancelPlanRequest, downgradeToFree: downgradeToFree,
+    earningsFor: earningsFor, planRequests: function () { return state.planRequests.slice(); },
     uploadFile: uploadFile, coverUrl: coverUrl, audioUrl: audioUrl, archive: archive
   };
 })();

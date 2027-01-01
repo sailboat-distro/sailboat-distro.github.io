@@ -36,6 +36,18 @@
         '<span class="choice-desc">' + UI.esc(p.short) + "</span></label>";
     }).join("");
 
+    const planNote = document.getElementById("plan-note");
+    function syncPlanNote() {
+      if (!planNote) return;
+      const el = signupForm.querySelector('input[name="plan"]:checked');
+      const p = CFG.plans.find(function (x) { return x.id === (el && el.value); });
+      planNote.textContent = p && p.price > 0
+        ? "The " + p.name + " plan is $ " + p.price + " a month. Your account starts on Free, and the sailboat team activates " + p.name + " as soon as your payment is confirmed.".replace("$ ", "$")
+        : "The Free plan starts right away. You can ask for a paid plan at any time from your profile.";
+    }
+    signupForm.querySelectorAll('input[name="plan"]').forEach(function (r) { r.addEventListener("change", syncPlanNote); });
+    syncPlanNote();
+
     const errorBox = document.getElementById("form-error");
     signupForm.addEventListener("submit", async function (e) {
       e.preventDefault();
@@ -47,12 +59,12 @@
       const planEl = signupForm.querySelector('input[name="plan"]:checked');
       if (name.length < 2) { errorBox.textContent = "Enter your artist or label name."; document.getElementById("su-name").focus(); return; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { errorBox.textContent = "Enter a valid email address."; document.getElementById("su-email").focus(); return; }
-      if (pass.length < 8) { errorBox.textContent = "Your password needs at least 8 characters."; document.getElementById("su-pass").focus(); return; }
+      if (pass.length < 8) { errorBox.textContent = "Your password needs at least 8 characters."; document.getElementById("su-pass").focus(); signupForm.classList.remove("shake"); void signupForm.offsetWidth; signupForm.classList.add("shake"); return; }
       if (!planEl) { errorBox.textContent = "Pick a plan."; return; }
       const res = await SB.signup({ name: name, email: email, password: pass, country: country, plan: planEl.value });
       if (!res.ok) { errorBox.textContent = res.error; return; }
       const next = safeNext();
-      const dest = next === UI.url("dashboard/") ? next + "?welcome=1" : next;
+      const dest = next === UI.url("dashboard/") ? next + (res.planRequest ? "?welcome=1&plan=" + encodeURIComponent(res.planRequest.plan) : "?welcome=1") : next;
       location.href = dest;
     });
   }
@@ -69,17 +81,8 @@
       const pass = document.getElementById("li-pass").value;
       if (!email || !pass) { errorBox.textContent = "Enter your email and password."; return; }
       const res = await SB.login(email, pass);
-      if (!res.ok) { errorBox.textContent = res.error; return; }
+      if (!res.ok) { errorBox.textContent = res.error; loginForm.classList.remove("shake"); void loginForm.offsetWidth; loginForm.classList.add("shake"); return; }
       location.href = safeNext();
     });
-
-    const demoBtn = document.getElementById("demo-login");
-    if (demoBtn) {
-      demoBtn.addEventListener("click", async function () {
-        const res = await SB.login("demo@sailboat.fm", "demo1234");
-        if (!res.ok) { errorBox.textContent = res.error || "Demo account is not available right now. Try again in a moment."; return; }
-        location.href = safeNext();
-      });
-    }
   }
 })();

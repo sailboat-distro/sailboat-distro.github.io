@@ -10,7 +10,7 @@
   function paintHeroCover() {
     if (!heroCover) return;
     const accent = (getComputedStyle(document.documentElement).getPropertyValue("--accent") || "").trim() || "#e0362f";
-    heroCover.innerHTML = UI.coverSVG({ title: "Night Ferry", cover: { pattern: "ferry", bg: "#0a0a0c", accent: accent } });
+    heroCover.innerHTML = UI.coverSVG({ title: "Your next release", cover: { pattern: "ferry", bg: "#0a0a0c", accent: accent } });
   }
   paintHeroCover();
   window.addEventListener("sb:theme", paintHeroCover);
@@ -30,6 +30,7 @@
   const ticker = document.getElementById("ticker-track");
   if (ticker) {
     const items = CFG.stores.map(s => s.name).concat(["150+ stores & platforms", "UPC & ISRC included", "Pre-save smart links", "Monthly payouts"]);
+    // Ticker items animate as a continuous marquee (see style-1.css).
     const group = '<div class="ticker-group">' + items.map(t => "<span>" + UI.esc(t) + "</span>").join("") + "</div>";
     ticker.innerHTML = group + group;
   }

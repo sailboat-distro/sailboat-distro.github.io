@@ -57,7 +57,6 @@
         '<p class="page-sub">See what you have earned, what has cleared and what you have been paid. Balances come from the monthly earnings on your releases.</p></div>' +
         '<div class="page-actions"><a class="btn" href="royalties/">View royalties</a></div>' +
       "</div>" +
-      UI.demoNotice("Demo payouts: no payment provider is connected and no money moves. Requests are saved to your account and staff mark them paid or rejected.") +
       '<div class="stat-grid">' +
         stat("Available balance", UI.money(sum.available), canRequest ? "Ready to request" : "Below the " + UI.money(min, 0) + " minimum") +
         stat("Pending balance", UI.money(sum.pendingClearance), (sum.latestMonth ? "From " + sum.latestMonth + ", clears next month" : "No monthly earnings yet")) +
@@ -66,7 +65,7 @@
       "</div>" +
       '<div class="dash-cols dash-cols--even">' +
         '<div class="panel">' +
-          '<div class="panel-head"><h2 class="panel-title">Request a payout</h2><span class="mono-label">Demo</span></div>' +
+          '<div class="panel-head"><h2 class="panel-title">Request a payout</h2><span class="mono-label">Manual payout</span></div>' +
           '<form id="payout-form" class="form-grid" novalidate>' +
             '<div class="field"><label class="label" for="po-method">Payout method</label><select class="select" id="po-method">' +
               methods.map(function (m) { return '<option value="' + UI.esc(m) + '"' + (m === method ? " selected" : "") + ">" + UI.esc(m) + "</option>"; }).join("") +
@@ -79,7 +78,7 @@
             '<p class="error span-2" id="po-error" role="alert"></p>' +
             '<div class="form-actions span-2">' +
               '<button type="submit" class="btn btn--red" id="po-submit"' + (canRequest ? "" : " disabled") + ">Request payout</button>" +
-              '<span class="hint">' + (canRequest ? "Demo: this adds a “pending” entry to your history. Staff mark it paid or rejected." : "Your available balance is below the minimum. Check back after the next monthly earnings report.") + "</span>" +
+              '<span class="hint">' + (canRequest ? "This adds a “pending” entry to your history. The sailboat team sends the money and marks it paid." : "Your available balance is below the minimum. Check back after the next monthly earnings report.") + "</span>" +
             "</div>" +
           "</form>" +
         "</div>" +
@@ -127,9 +126,9 @@
       if (method !== "PayPal" && !details) { err.textContent = "Enter your bank details for a bank payout."; return; }
       if (amount > Number(data.available) + 0.001) { err.textContent = "You can request up to " + UI.money(data.available) + " right now."; return; }
       const ok = await UI.confirm({
-        kicker: "Demo payout request",
+        kicker: "Payout request",
         title: "Request " + UI.money(amount) + "?",
-        body: "This is a demo. No money moves and no provider is contacted. The request is added to your payout history as “pending” and the amount is taken off your available balance.",
+        body: "The request is added to your payout history as “pending” and the amount is taken off your available balance. The sailboat team sends the payout to your selected method and marks it paid.",
         confirmText: "Request payout"
       });
       if (!ok) return;
@@ -155,6 +154,6 @@
   }
 
   main.hidden = false;
-  root.innerHTML = '<div class="panel"><p class="hint">Loading payouts…</p></div>';
+  root.innerHTML = '<div class="panel">' + UI.skeleton(4) + "</div>";
   await load();
 })();

@@ -14,6 +14,11 @@
   const liveCount = rels.filter(r => r.status === "live").length;
   const reviewCount = rels.filter(r => r.status === "in_review").length;
   const draftCount = rels.filter(r => r.status === "draft").length;
+  const changesCount = rels.filter(r => r.status === "changes_requested").length;
+  const pendingPlans = (SB.planRequests() || []).filter(function (r) { return r.status === "pending"; });
+  const planNotice = pendingPlans.length
+    ? UI.note('Plan request pending: <strong>' + UI.esc(pendingPlans[0].planName) + '</strong>. The sailboat team activates it as soon as your payment is confirmed. <a class="link" href="profile/">See your plan and payment details</a>.', "Plan request", true)
+    : "";
   const plan = SB.planFor(user);
   const facts = UI.planFacts(plan);
   const planPanel =
@@ -33,9 +38,9 @@
       '<div class="side-actions"><a class="btn" href="payouts/">Payout settings</a></div>' +
     "</div>";
 
-  // Monthly royalties summed across all releases
+  // Monthly royalties summed across all releases from real staff reports
   const monthlyMap = {};
-  rels.filter(r => r.status === "live" || r.status === "taken_down").forEach(function (r) {
+  rels.forEach(function (r) {
     SB.reportFor(r).monthly.forEach(function (m) {
       if (!monthlyMap[m.month]) monthlyMap[m.month] = { month: m.month, streams: 0, earnings: 0 };
       monthlyMap[m.month].streams += m.streams;
@@ -57,7 +62,7 @@
       '<div class="empty">' +
         '<div class="eyebrow">No releases yet</div>' +
         "<h3>Let's get your first release out.</h3>" +
-        "<p>Create a release, add your audio and cover, pick your stores and submit it for review. It takes about three minutes in the demo.</p>" +
+        "<p>Create a release, add your audio and cover, pick your stores and submit it for review. It takes about three minutes.</p>" +
         '<a class="btn btn--red" href="new/">Create your first release</a>' +
         '<a class="btn" href="profile/">Complete your profile</a>' +
       "</div>" +
@@ -115,21 +120,28 @@
   root.innerHTML =
     '<div class="page-head">' +
       "<div><div class=\"eyebrow\">Dashboard</div><h1>Overview</h1>" +
-      '<p class="page-sub">Welcome back, ' + UI.esc(user.name) + ". Here is how your catalog is doing in the demo.</p></div>" +
+      '<p class="page-sub">Welcome back, ' + UI.esc(user.name) + ". Here is how your catalog is doing.</p></div>" +
       '<div class="page-actions"><a class="btn btn--red" href="new/">+ New release</a><a class="btn" href="royalties/">View royalties</a></div>' +
     "</div>" +
-    UI.demoNotice("This dashboard uses sample data stored in the Sailboat demo database. Releases, streams, earnings and payouts are not real.") +
-    '<div class="stat-grid">' +
+    planNotice +
+    (changesCount ? UI.note(changesCount + " release" + (changesCount === 1 ? " needs" : "s need") + " changes before it can go live. <a class=\"link\" href=\"releases/\">Open releases</a>.", "Changes requested") : "") +
+    '<div class="stat-grid stat-grid--5">' +
       stat("Live releases", UI.num(liveCount), draftCount + " draft" + (draftCount === 1 ? "" : "s") + " · " + reviewCount + " in review") +
-      stat("Total streams", UI.num(sum.totalStreams), "Across all reported stores") +
-      stat("Lifetime earnings", UI.money(sum.lifetimeEarnings), "Before payout requests") +
-      stat("Available balance", UI.money(sum.available), "Pending clearance: " + UI.money(sum.pendingClearance)) +
+      stat("Releases in review", UI.num(reviewCount), "Checked by the sailboat team") +
+      stat("Lifetime earnings", UI.money(sum.lifetimeEarnings), "From your monthly reports") +
+      stat("Pending clearance", UI.money(sum.pendingClearance), sum.latestMonth ? "From " + sum.latestMonth + " reports" : "No reports yet") +
+      stat("Available balance", UI.money(sum.available), "Ready to request") +
     "</div>" +
     body;
 
   main.hidden = false;
 
-  if (new URLSearchParams(location.search).get("welcome")) {
-    UI.toast("Welcome to Sailboat, " + user.name + ". Your account is ready.");
+  const q = new URLSearchParams(location.search);
+  if (q.get("welcome")) {
+    UI.toast("Welcome to sailboat, " + user.name + ". Your account is ready.");
+  }
+  if (q.get("plan")) {
+    const p = CFG.plans.find(function (x) { return x.id === q.get("plan"); });
+    if (p) UI.toast("Plan request sent for " + p.name + ". Your account stays on Free until the team confirms your payment.");
   }
 })();

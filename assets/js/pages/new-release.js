@@ -15,7 +15,7 @@
   const STEPS = [
     { label: "Track", heading: "Name your track", desc: "Add the main track title. If this release has more than one track, add the others here too." },
     { label: "Audio & cover", heading: "Add your audio and cover art", desc: "Drop in your master and artwork. WAV becomes FLAC, the cover becomes WebP, and both upload to private storage when you save." },
-    { label: "Details", heading: "Release date, lyrics and codes", desc: "Set the release date, add lyrics and legal lines. Leave UPC and ISRC empty and we generate dummy ones for you." },
+    { label: "Details", heading: "Release date, lyrics and codes", desc: "Set the release date, add lyrics and legal lines. Leave UPC and ISRC empty and we generate them for you." },
     { label: "Stores", heading: "Choose where to deliver", desc: "Every plan reaches all 150+ stores. Pick the ones you want for this release." },
     { label: "Splits", heading: "Split the royalties", desc: "Add collaborators and their percentage. Shares must add up to 100%." },
     { label: "Review", heading: "Check everything before you submit", desc: "One last look. You can go back to any step and fix things." }
@@ -62,6 +62,13 @@
     return Math.round(splits.reduce(function (a, s) { return a + (Number(s.percent) || 0); }, 0) * 100) / 100;
   }
   function setErr(id, msg) { const el = $(id); if (el) el.textContent = msg || ""; }
+  function shakeStep() {
+    const panel = document.querySelector(".wiz-panel");
+    if (!panel) return;
+    panel.classList.remove("shake");
+    void panel.offsetWidth;
+    panel.classList.add("shake");
+  }
 
   /* --------------------------------- init ---------------------------------- */
 
@@ -73,7 +80,7 @@
         location.replace("../releases/");
         return;
       }
-      if (existing.status !== "draft") {
+      if (existing.status !== "draft" && existing.status !== "changes_requested") {
         location.replace("../release/?id=" + encodeURIComponent(existing.id));
         return;
       }
@@ -115,11 +122,14 @@
     extraTracks = (draft.tracks && draft.tracks.length > 1) ? draft.tracks.slice(1) : [];
 
     document.title = (mode === "edit" ? "Edit Draft — Sailboat" : "New Release — Sailboat");
-    $("wiz-title").textContent = mode === "edit" ? "Edit draft" : "Create a release";
+    const resubmit = draft.status === "changes_requested";
+    $("wiz-title").textContent = mode === "edit" ? (resubmit ? "Edit release" : "Edit draft") : "Create a release";
     $("wiz-sub").textContent = mode === "edit"
-      ? "Update your draft, then save your changes or submit it for review."
+      ? "Update your release, then save your changes or submit it for review."
       : "Six short steps: track, audio and cover, details, stores, splits, review. Save a draft at any time.";
-    $("wiz-notice").innerHTML = UI.demoNotice("Demo release flow: audio and cover files upload to storage when you save a release (WAV becomes FLAC, covers become WebP). Nothing is sent to stores; a release you submit stays in review until you approve it on its page.");
+    $("wiz-notice").innerHTML = resubmit && draft.reviewNote
+      ? UI.note("<strong>Changes requested by the sailboat team.</strong> " + UI.esc(draft.reviewNote) + " Fix the details below and submit the release for review again.", "Review", false)
+      : "";
 
     $("f-genre").innerHTML = '<option value="">Choose a genre</option>' + CFG.genres.map(function (g) {
       return '<option value="' + UI.esc(g) + '">' + UI.esc(g) + "</option>";
@@ -156,6 +166,9 @@
         '<span><span class="sn">' + UI.esc(s.name) + '</span><span class="sk">' + UI.esc(s.kind) + "</span></span></label>";
     }).join("");
 
+    if (!$("wiz-progress-fill")) {
+      $("wiz-steps").insertAdjacentHTML("beforebegin", '<div class="wiz-progress" aria-hidden="true"><span id="wiz-progress-fill"></span></div>');
+    }
     fillFields();
     bind();
     goTo(0);
@@ -276,7 +289,7 @@
       $("cover-drop-title").textContent = "Replace cover art";
     } else {
       box.innerHTML = '<div class="cover">' + UI.coverSVG(draft) + "</div>";
-      $("cover-hint").textContent = "No cover yet? We will use generated demo art until you upload one.";
+      $("cover-hint").textContent = "No cover yet? We will use generated cover art until you upload one.";
       $("cover-drop-title").textContent = "Upload cover art";
     }
   }
@@ -359,6 +372,7 @@
   function fail(field) {
     const el = field ? $(FOCUS[field] || field) : null;
     if (el && el.focus) { try { el.focus(); } catch (e) { /* ignore */ } }
+    shakeStep();
     return false;
   }
   function clearStepErrors(s) {
@@ -392,6 +406,11 @@
   }
 
   function validateStep(s) {
+    const ok = validateStepInner(s);
+    if (!ok) shakeStep();
+    return ok;
+  }
+  function validateStepInner(s) {
     clearStepErrors(s);
     if (s === 0) {
       collect();
@@ -454,10 +473,13 @@
 
   function renderSteps() {
     $("wiz-steps").innerHTML = STEPS.map(function (st, i) {
-      return '<li><button type="button" class="wiz-step' + (i === step ? " is-active" : "") + (i < step ? " is-done" : "") +
+      const state = i === step ? " is-active" : (i < step ? " is-done" : "");
+      return '<li><button type="button" class="wiz-step' + state +
         '" data-step="' + i + '"' + (i < step ? "" : " disabled") + ' aria-current="' + (i === step ? "step" : "false") + '">' +
-        '<span class="n">' + String(i + 1).padStart(2, "0") + "</span><span>" + st.label + "</span></button></li>";
+        '<span class="n">' + (i < step ? '✓<span class="sr-only">done</span>' : String(i + 1).padStart(2, "0")) + "</span><span>" + st.label + "</span></button></li>";
     }).join("");
+    const fill = $("wiz-progress-fill");
+    if (fill) fill.style.width = Math.round(((step + 1) / STEPS.length) * 100) + "%";
     $("wiz-steps").querySelectorAll("button").forEach(function (b) {
       b.addEventListener("click", function () {
         const n = Number(b.dataset.step);
@@ -467,9 +489,16 @@
   }
 
   function goTo(n) {
+    const prev = step;
     step = Math.max(0, Math.min(STEPS.length - 1, n));
     document.querySelectorAll(".wiz-body").forEach(function (el) {
-      el.hidden = Number(el.dataset.step) !== step;
+      const on = Number(el.dataset.step) === step;
+      el.hidden = !on;
+      if (on) {
+        el.classList.remove("is-enter", "is-enter-back");
+        void el.offsetWidth;
+        el.classList.add(step < prev ? "is-enter-back" : "is-enter");
+      }
     });
     renderSteps();
     $("wiz-kicker").textContent = "Step " + (step + 1) + " of " + STEPS.length;
@@ -490,6 +519,7 @@
     const box = $("wiz-error");
     box.textContent = msg;
     box.hidden = false;
+    shakeStep();
   }
 
   /* --------------------------------- review -------------------------------- */
@@ -499,7 +529,7 @@
     collect();
     const total = splitSum();
     const warns = [];
-    if (!draft.audioName) warns.push("No audio file attached. This is allowed in the demo, but a real release needs a master.");
+    if (!draft.audioName) warns.push("No audio file attached. Add a master before you submit.");
     if (!draft.coverDataUrl) warns.push("No cover uploaded. The generated cover art below will be used.");
     mediaWarnList().forEach(function (w) { warns.push(w); });
     const storesHtml = draft.stores.length
@@ -542,6 +572,23 @@
 
   /* ---------------------------------- save --------------------------------- */
 
+  function setUploadProgress(on, label) {
+    let box = $("upload-progress");
+    if (!on) { if (box) box.hidden = true; return; }
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "upload-progress";
+      box.className = "upload-progress";
+      box.setAttribute("role", "status");
+      box.innerHTML = '<div class="upload-progress-label"></div><div class="upload-progress-track"><span></span></div>';
+      const host = $("wiz-notice");
+      if (host && host.parentNode) host.parentNode.insertBefore(box, host.nextSibling);
+      else document.querySelector(".wiz-panel").prepend(box);
+    }
+    box.hidden = false;
+    box.querySelector(".upload-progress-label").textContent = label || "Uploading…";
+  }
+
   async function persist(status) {
     draft.userId = user.id;
     draft.tracks = (draft.tracks || []).map(function (t) { return String(t || "").trim(); }).filter(Boolean);
@@ -560,8 +607,10 @@
     // Upload pending files first. WAV masters become FLAC on the server; covers are sent as WebP.
     if (pendingAudioFile) {
       UI.toast("Uploading audio. WAV files are converted to FLAC…");
+      setUploadProgress(true, "Uploading audio…");
       const up = await SB.uploadFile("audio", pendingAudioFile, pendingAudioFile.name);
-      if (!up || !up.ok) return up || { ok: false, error: "Could not upload the audio file. Try again." };
+      setUploadProgress(!!pendingCoverBlob, pendingCoverBlob ? "Uploading cover art…" : "");
+      if (!up || !up.ok) { setUploadProgress(false); return up || { ok: false, error: "Could not upload the audio file. Try again." }; }
       draft.audioKey = up.file.key;
       draft.audioName = up.file.name;
       draft.audioSize = up.file.size;
@@ -570,14 +619,17 @@
       if (up.file.converted) UI.toast("WAV converted to FLAC. Saved " + UI.fileSize(Math.max(0, (up.file.originalSize || 0) - up.file.size)) + ".");
     }
     if (pendingCoverBlob) {
+      setUploadProgress(true, "Uploading cover art…");
       const ext = pendingCoverBlob.type === "image/png" ? "png" : pendingCoverBlob.type === "image/jpeg" ? "jpg" : "webp";
       const up = await SB.uploadFile("cover", pendingCoverBlob, "cover." + ext);
+      setUploadProgress(false);
       if (!up || !up.ok) return up || { ok: false, error: "Could not upload the cover art. Try again." };
       draft.coverKey = up.file.key;
       pendingCoverBlob = null;
     }
     // The server checks the plan rules again, assigns the id and slug, and stores the release.
     const res = await SB.saveRelease(draft);
+    setUploadProgress(false);
     if (!res || !res.ok) return res || { ok: false, error: "Could not save the release. Try again." };
     draft = JSON.parse(JSON.stringify(res.release));
     return res;
@@ -586,6 +638,29 @@
   /* --------------------------------- events -------------------------------- */
 
   function bind() {
+    // Drop zones: drag a file onto the box, or click to pick one.
+    [["audio-drop", "f-audio"], ["cover-drop", "f-cover"]].forEach(function (pair) {
+      const drop = $(pair[0]);
+      const input = $(pair[1]);
+      if (!drop || !input) return;
+      ["dragenter", "dragover"].forEach(function (ev) {
+        drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("is-drag"); });
+      });
+      ["dragleave", "dragend"].forEach(function (ev) {
+        drop.addEventListener(ev, function () { drop.classList.remove("is-drag"); });
+      });
+      drop.addEventListener("drop", function (e) {
+        e.preventDefault();
+        drop.classList.remove("is-drag");
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || !files.length) return;
+        try {
+          input.files = files;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        } catch (err) { /* browser refused the drop; the picker still works */ }
+      });
+    });
+
     // Artist name: keep the primary split name and default legal lines in sync
     $("f-artist").addEventListener("input", function () {
       const v = $("f-artist").value.trim();
@@ -616,12 +691,12 @@
     $("btn-upc").addEventListener("click", function () {
       $("f-upc").value = SB.newUPC();
       setErr("e-upc", "");
-      UI.toast("Dummy UPC generated. You can replace it with your own.");
+      UI.toast("UPC generated. You can replace it with your own.");
     });
     $("btn-isrc").addEventListener("click", function () {
       $("f-isrc").value = SB.newISRC();
       setErr("e-isrc", "");
-      UI.toast("Dummy ISRC generated. You can replace it with your own.");
+      UI.toast("ISRC generated. You can replace it with your own.");
     });
 
     $("f-audio").addEventListener("change", function () {
@@ -901,14 +976,13 @@
         return;
       }
       const warns = [];
-      if (!draft.audioName) warns.push("no audio file (demo skip)");
-      if (!draft.coverDataUrl) warns.push("generated cover art will be used");
+      if (!draft.audioName) warns.push("No audio file attached");
+      if (!draft.coverDataUrl) warns.push("Generated cover art will be used");
       const ok = await UI.confirm({
         kicker: "Submit for review",
         title: "Submit “" + draft.title + "” for review?",
-        body: "We check your metadata and prepare delivery to " + draft.stores.length + " stores." +
-          (warns.length ? " Note: " + warns.join(", ") + "." : "") +
-          " In this demo the release stays in review until you approve it on its page.",
+        body: "The sailboat team checks your metadata and artwork, then delivers the release to " + draft.stores.length + " stores by hand." +
+          (warns.length ? " Note: " + warns.join(", ") + "." : ""),
         confirmText: "Submit for review"
       });
       if (!ok) return;
@@ -923,8 +997,21 @@
         UI.toast(msg, "error");
         return;
       }
-      location.href = "../release/?id=" + encodeURIComponent(draft.id) + "&msg=submitted";
+      showSuccess(resubmit ? "Release resubmitted for review" : "Release submitted for review");
+      setTimeout(function () { location.href = "../release/?id=" + encodeURIComponent(draft.id) + "&msg=submitted"; }, 900);
     });
+  }
+
+  // Animated success state shown before the page moves to the release page.
+  function showSuccess(title) {
+    const back = document.createElement("div");
+    back.className = "wiz-success-backdrop";
+    back.innerHTML = '<div class="wiz-success" role="status" aria-live="polite">' +
+      '<svg class="wiz-success-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-16"/></svg>' +
+      "<h2>" + UI.esc(title) + "</h2>" +
+      "<p>We sent you an email. Follow the status on your release page.</p>" +
+      "</div>";
+    document.body.appendChild(back);
   }
 
   init();

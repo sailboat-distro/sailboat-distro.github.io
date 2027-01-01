@@ -2,8 +2,8 @@
 window.SBAdmin = (function () {
   "use strict";
 
-  const STATUSES = ["draft", "submitted", "in_review", "approved", "delivered", "live", "rejected", "takedown"];
-  const STATUS_LABELS = { draft: "Draft", submitted: "Submitted", in_review: "In review", approved: "Approved", delivered: "Delivered", live: "Live", rejected: "Rejected", takedown: "Takedown" };
+  const STATUSES = ["draft", "in_review", "approved", "changes_requested", "live", "takedown"];
+  const STATUS_LABELS = { draft: "Draft", in_review: "In review", approved: "Approved", changes_requested: "Changes requested", live: "Live", takedown: "Takedown", submitted: "Submitted", delivered: "Delivered", rejected: "Rejected" };
   const STORE_STATUSES = ["pending", "delivered", "failed"];
   const STORE_LABELS = { pending: "Pending", delivered: "Delivered", failed: "Failed" };
 
@@ -26,7 +26,7 @@ window.SBAdmin = (function () {
   function renderNav(active) {
     const host = document.getElementById("admin-nav");
     if (!host) return;
-    const items = [["releases", "Releases", "admin/"], ["promo", "Promo", "admin/promo/"], ["payouts", "Payouts", "admin/payouts/"], ["earnings", "Earnings", "admin/earnings/"], ["accounts", "Accounts", "admin/accounts/"]];
+    const items = [["releases", "Releases", "admin/"], ["promo", "Promo", "admin/promo/"], ["payouts", "Payouts", "admin/payouts/"], ["earnings", "Earnings", "admin/earnings/"], ["plans", "Plans", "admin/plans/"], ["accounts", "Accounts", "admin/accounts/"]];
     host.innerHTML = '<div class="dash-nav"><div class="container"><nav class="dash-nav-inner" aria-label="Admin">' +
       items.map(function (i) {
         return '<a href="' + UI.url(i[2]) + '"' + (active === i[0] ? ' class="is-active" aria-current="page"' : "") + ">" + i[1] + "</a>";
@@ -59,8 +59,15 @@ window.SBAdmin = (function () {
       return null;
     }
     renderNav(active);
+    moveNavIndicator();
     return user;
   }
+
+  // Sliding highlight behind the active admin nav link.
+  function moveNavIndicator() {
+    if (window.UI && UI.moveNavIndicator) UI.moveNavIndicator(document.querySelector("#admin-nav .dash-nav-inner"));
+  }
+  window.addEventListener("resize", moveNavIndicator);
 
   return { STATUSES: STATUSES, STATUS_LABELS: STATUS_LABELS, STORE_STATUSES: STORE_STATUSES, STORE_LABELS: STORE_LABELS, statusPill: statusPill, storePill: storePill, fmtDateTime: fmtDateTime, planName: planName, start: start, denied: denied };
 })();

@@ -22,11 +22,11 @@
   }
 
   if (!rel) {
-    message("Smart link", "This smart link does not exist.", "Check the address, or ask the artist for a fresh link. In this demo, only releases submitted on Sailboat can be opened.");
+    message("Smart link", "This smart link does not exist.", "Check the address, or ask the artist for a fresh link.");
     return;
   }
-  if (rel.status === "draft") {
-    message("Not live yet", "This release is still a draft.", "The artist has not submitted this release yet. Check back soon.");
+  if (rel.status === "draft" || rel.status === "changes_requested") {
+    message("Not live yet", "This release is not available yet.", "The artist has not finished this release yet. Check back soon.");
     return;
   }
   if (rel.status === "taken_down") {
@@ -69,7 +69,6 @@
     : "";
 
   root.innerHTML =
-    '<div class="sample-ribbon">Sample smart link · demo</div>' +
     '<div class="listen-card">' +
       UI.cover(rel) +
       '<div class="listen-info">' +
@@ -90,7 +89,7 @@
         '<div class="listen-meta">' +
           "<span>" + UI.esc(rel.genre || "Music") + "</span>" +
           "<span>" + UI.esc(when) + "</span>" +
-          (rel.status === "in_review" && upcoming ? "<span>Release in review</span>" : "") +
+          ((rel.status === "in_review" || rel.status === "approved") && upcoming ? "<span>Release in review</span>" : "") +
           (rel.explicit ? "<span>Explicit</span>" : "") +
         "</div>" +
       "</div>" +
@@ -98,15 +97,14 @@
     '<div class="listen-foot">' +
       '<a class="brand" href="' + UI.url("") + '" aria-label="Sailboat home">' + UI.LOGO_SVG +
         '<span class="brand-text"><span class="brand-name">SAILBOAT</span><span class="brand-tag">Music distribution</span></span></a>' +
-      "<span>Smart link by Sailboat</span>" +
-    "</div>" +
-    '<div class="notice" style="margin-top:28px"><span class="notice-tag">Demo</span><div>This is a sample smart link page. Store buttons are not connected yet; clicking one only shows a demo message.</div></div>';
+      "<span>Smart link by sailboat</span>" +
+    "</div>";
 
   root.querySelectorAll("[data-store]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       root.querySelectorAll("[data-store]").forEach(function (b) { b.classList.remove("is-done"); });
       btn.classList.add("is-done");
-      UI.toast("Demo: this would open " + btn.dataset.store + ". Store links go live after real delivery is connected.");
+      UI.toast("The " + btn.dataset.store + " link is added when the release is delivered to stores. On release day this button opens the store.");
     });
   });
 
@@ -156,6 +154,8 @@
         input.disabled = true;
         btn.textContent = "Pre-saved";
         btn.disabled = true;
+        const box = document.getElementById("presave-box");
+        if (box) box.classList.add("is-saved");
         const n = Number(res.count) || 0;
         msg.textContent = "You are on the list. " + n + " fan" + (n === 1 ? " has" : "s have") + " pre-saved this release.";
         UI.toast("Pre-save saved.");

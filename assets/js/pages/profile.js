@@ -10,16 +10,22 @@
   const root = document.getElementById("profile-root");
   const main = document.getElementById("main");
   let payments = [];
-  let billingMeta = { links: {}, autoConfirm: true };
+  let planRequests = [];
+  let billingMeta = { links: {} };
   const firstBilling = await SB.loadBilling();
   if (firstBilling && firstBilling.ok) {
     payments = SB.listPayments();
-    billingMeta = { links: firstBilling.links || {}, autoConfirm: firstBilling.autoConfirm !== false };
+    planRequests = SB.listPlanRequests();
+    billingMeta = { links: firstBilling.links || {} };
   }
 
-  function payStatusPill(status) {
-    const cls = { paid: "pill--paid", pending: "pill--processing", canceled: "pill--draft" };
-    const txt = { paid: "Paid", pending: "Pending", canceled: "Canceled" };
+  function planPrice(id) {
+    const p = CFG.plans.find(function (x) { return x.id === id; });
+    return p ? UI.priceText(p) : "";
+  }
+  function reqStatusPill(status) {
+    const cls = { approved: "pill--live", pending: "pill--processing", rejected: "pill--rejected", canceled: "pill--draft" };
+    const txt = { approved: "Active", pending: "Pending", rejected: "Not activated", canceled: "Canceled" };
     return '<span class="pill ' + (cls[status] || "pill--draft") + '">' + (txt[status] || UI.esc(status)) + "</span>";
   }
 
@@ -27,31 +33,25 @@
     const options = CFG.plans.map(function (p) {
       return '<option value="' + UI.esc(p.id) + '"' + (p.id === user.plan ? " selected" : "") + ">" + UI.esc(p.name) + " — " + UI.priceText(p) + (p.price > 0 ? " / mo" : "") + "</option>";
     }).join("");
-    const hasLinks = Object.keys(billingMeta.links || {}).some(function (k) { return billingMeta.links[k]; });
-    const rows = payments.length
-      ? '<div class="split-list">' + payments.map(function (p) {
-          const plan = CFG.plans.find(function (x) { return x.id === p.plan; });
-          const paid = p.status === "paid";
-          const meta = UI.fmtDate(p.createdAt) + " · " + UI.money(p.amount) + " · " + (p.provider === "demo" ? "Demo checkout" : UI.esc(p.provider)) + (paid && p.paidAt ? " · paid " + UI.fmtDate(p.paidAt) : "");
+    const reqRows = planRequests.length
+      ? '<div class="split-list">' + planRequests.map(function (r) {
           return '<div class="split-item">' +
-            '<div><div class="n">' + UI.esc(plan ? plan.name : p.plan) + " " + payStatusPill(p.status) + '</div><div class="r">' + meta + "</div></div>" +
-            '<div class="p">' + UI.money(p.amount) + "</div>" +
-            (p.status === "pending"
-              ? '<div class="side-actions" style="grid-column:1/-1;margin-top:0"><button type="button" class="btn btn--ink" data-pay="confirm" data-id="' + UI.esc(p.id) + '">Mark as paid</button><button type="button" class="btn" data-pay="cancel" data-id="' + UI.esc(p.id) + '">Cancel</button></div>'
+            '<div><div class="n">' + UI.esc(r.planName) + " " + reqStatusPill(r.status) + '</div><div class="r">Requested ' + UI.fmtDate(r.createdAt) + (r.updatedAt && r.status !== "pending" ? " · updated " + UI.fmtDate(r.updatedAt) : "") + "</div></div>" +
+            '<div class="p">' + UI.esc(planPrice(r.plan)) + "</div>" +
+            (r.status === "pending"
+              ? '<div class="side-actions" style="grid-column:1/-1;margin-top:0"><button type="button" class="btn" data-req="cancel" data-id="' + UI.esc(r.id) + '">Cancel request</button></div>'
               : "") +
           "</div>";
         }).join("") + "</div>"
-      : '<p class="hint">No payments yet.</p>';
+      : '<p class="hint">No plan requests yet.</p>';
     return '<div class="panel" id="billing-panel">' +
-      '<div class="panel-head"><h2 class="panel-title">Plan &amp; billing</h2><span class="mono-label">' + (hasLinks ? "Payment links" : "Demo checkout") + "</span></div>" +
-      '<p class="subtle" style="margin-bottom:14px">' + (hasLinks
-        ? "Paid plans open your payment link. After you pay, press “Mark as paid” if auto-confirm is on, or wait for your provider to confirm."
-        : "Demo checkout is on. Pick a paid plan to record a pending payment, then press “Mark as paid” to switch the plan. Add your payment links in <code>assets/js/config.js</code> to charge real payments.") + "</p>" +
+      '<div class="panel-head"><h2 class="panel-title">Plan &amp; billing</h2><span class="mono-label">Activated by staff</span></div>' +
+      '<p class="subtle" style="margin-bottom:14px">Pick a paid plan to send a plan request. When a payment link is set you pay there; the sailboat team then confirms your payment and activates the plan. Your account stays on the Free plan until then.</p>' +
       '<div class="field"><label class="label" for="billing-plan">Choose a plan</label><select class="select" id="billing-plan">' + options + "</select></div>" +
       '<p class="error" id="billing-error" role="alert"></p>' +
-      '<div class="form-actions"><button type="button" class="btn btn--red" id="billing-go">Continue</button><button type="button" class="btn" id="billing-free"' + (user.plan === "free" ? " disabled" : "") + '>Switch to Free</button></div>' +
-      '<div class="panel-head" style="margin-top:18px"><h2 class="panel-title" style="font-size:1.05rem">Payments</h2></div>' +
-      rows +
+      '<div class="form-actions"><button type="button" class="btn btn--red" id="billing-go">Request plan</button><button type="button" class="btn" id="billing-free"' + (user.plan === "free" ? " disabled" : "") + '>Switch to Free</button></div>' +
+      '<div class="panel-head" style="margin-top:18px"><h2 class="panel-title" style="font-size:1.05rem">Plan requests</h2></div>' +
+      reqRows +
     "</div>";
   }
 
@@ -63,9 +63,8 @@
     root.innerHTML =
       '<div class="page-head">' +
         '<div><div class="eyebrow">Account</div><h1>Profile</h1>' +
-        '<p class="page-sub">Your artist details and payout settings. Everything here is saved to your Sailboat account.</p></div>' +
+        '<p class="page-sub">Your artist details and payout settings. Everything here is saved to your sailboat account.</p></div>' +
       "</div>" +
-      UI.demoNotice("Demo account: your details, hashed password and payout settings are stored in the Sailboat demo database. Do not use a real password.") +
       '<div class="dash-cols dash-cols--even">' +
         '<div class="panel">' +
           '<div class="panel-head"><h2 class="panel-title">Artist profile</h2></div>' +
@@ -139,7 +138,7 @@
       const ok = await UI.confirm({
         kicker: "Log out",
         title: "Log out of Sailboat?",
-        body: "Your account and releases stay on Sailboat. Log back in with your email and password, or use the demo artist account.",
+        body: "Your account and releases stay on sailboat. Log back in any time with your email and password.",
         confirmText: "Log out"
       });
       if (!ok) return;
@@ -151,7 +150,8 @@
       const res = await SB.loadBilling();
       if (res && res.ok) {
         payments = SB.listPayments();
-        billingMeta = { links: res.links || {}, autoConfirm: res.autoConfirm !== false };
+        planRequests = SB.listPlanRequests();
+        billingMeta = { links: res.links || {} };
       }
       const fresh = SB.currentUser();
       if (fresh) user = fresh;
@@ -173,9 +173,14 @@
       const res = await SB.startCheckout(planId);
       goBtn.disabled = false;
       if (!res.ok) { billErr.textContent = res.error || "Could not start checkout."; return; }
-      if (res.url && /^https?:\/\//i.test(res.url)) window.open(res.url, "_blank", "noopener");
-      await reloadBilling();
-      UI.toast(res.demo ? "Demo checkout started. Press “Mark as paid” to switch the plan." : "Payment page opened. Finish the payment, then mark it as paid.");
+      if (res.url && /^https?:\/\//i.test(res.url)) {
+        window.open(res.url, "_blank", "noopener");
+        await reloadBilling();
+        UI.toast("Plan request sent. Pay on the payment page; the team activates your plan after they confirm the payment.");
+      } else {
+        await reloadBilling();
+        UI.toast(res.existing ? "You already have a pending request for this plan." : "Plan request sent. The team will contact you about payment and activate the plan.");
+      }
     });
 
     freeBtn.addEventListener("click", async function () {
@@ -183,7 +188,7 @@
       const ok = await UI.confirm({
         kicker: "Switch plan",
         title: "Switch to the Free plan?",
-        body: "Paid features stop right away and pending payments are canceled. Your releases stay on sailboat.",
+        body: "Paid features stop right away and pending plan requests are canceled. Your releases stay on sailboat.",
         confirmText: "Switch to Free",
         danger: true
       });
@@ -194,22 +199,13 @@
       await reloadBilling();
     });
 
-    root.querySelectorAll("[data-pay]").forEach(function (btn) {
+    root.querySelectorAll("[data-req]").forEach(function (btn) {
       btn.addEventListener("click", async function () {
-        const id = btn.dataset.id;
-        const act = btn.dataset.pay;
-        if (act === "confirm") {
-          btn.disabled = true;
-          const res = await SB.confirmPayment(id);
-          if (!res.ok) { btn.disabled = false; UI.toast(res.error || "Could not confirm the payment.", "error"); return; }
-          UI.toast("Payment confirmed. You are on the " + SB.planFor(res.user).name + " plan.");
-          await reloadBilling();
-        } else if (act === "cancel") {
-          const res = await SB.cancelPayment(id);
-          if (!res.ok) { UI.toast(res.error || "Could not cancel the payment.", "error"); return; }
-          UI.toast("Payment canceled.");
-          await reloadBilling();
-        }
+        btn.disabled = true;
+        const res = await SB.cancelPlanRequest(btn.dataset.id);
+        if (!res.ok) { btn.disabled = false; UI.toast(res.error || "Could not cancel the request.", "error"); return; }
+        UI.toast("Plan request canceled.");
+        await reloadBilling();
       });
     });
   }

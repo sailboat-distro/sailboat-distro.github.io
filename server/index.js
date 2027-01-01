@@ -13,7 +13,6 @@ const { Pool } = require("pg");
 const CFG = require("../assets/js/config.js");
 const Rules = require("../assets/js/plan-rules.js");
 const Report = require("../assets/js/report.js");
-const { DEMO_USER, DEMO_RELEASES, DEMO_PAYOUTS } = require("./demo-data.js");
 const Storage = require("./storage.js");
 const Archive = require("./archive.js");
 
@@ -21,7 +20,6 @@ const ROOT = path.resolve(__dirname, "..");
 const PORT = Number(process.env.PORT) || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || "";
 const NODE_ENV = process.env.NODE_ENV || "development";
-const SEED_DEMO = process.env.SEED_DEMO !== "0";
 const SESSION_DAYS = 30;
 const COOKIE_NAME = "sb_session";
 const MAX_BODY = 3 * 1024 * 1024; // 3 MB: enough for a 600x600 cover preview data URL
@@ -62,12 +60,13 @@ const pool = new Pool({
 });
 pool.on("error", function (err) { console.error("Postgres pool error:", err.message); });
 
-const Billing = require("./billing.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow });
 const Mail = require("./mail.js");
 const Discord = require("./discord.js")({ pool: pool, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, siteUrl: SITE_URL });
+const Plans = require("./plans.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, mail: Mail, discord: Discord, siteUrl: SITE_URL });
+const Billing = require("./billing.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, plans: Plans });
 const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL });
 const Presaves = require("./presaves.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser });
-const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL, todayISO: todayISO });
+const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL, todayISO: todayISO, plans: Plans });
 const Promo = require("./promo.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL });
 
 /* ------------------------------- helpers -------------------------------- */
@@ -289,15 +288,19 @@ async function saveReleaseRow(doc) {
 
 async function handleBootstrap(req, res) {
   const row = await sessionUser(req);
-  if (!row) return sendJson(res, 200, { user: null, releases: [], payouts: [], monthEnd: Report.MONTH_END });
-  const [rels, pays] = await Promise.all([
+  if (!row) return sendJson(res, 200, { user: null, releases: [], payouts: [], earnings: [], planRequests: [] });
+  const [rels, pays, earn, planReqs] = await Promise.all([
     pool.query("SELECT data FROM releases WHERE user_id = $1 ORDER BY created_at DESC", [row.id]),
-    pool.query("SELECT id, user_id, to_char(date, 'YYYY-MM-DD') AS date, amount, method, status, note FROM payouts WHERE user_id = $1 ORDER BY date DESC, id DESC", [row.id])
+    pool.query("SELECT id, user_id, to_char(date, 'YYYY-MM-DD') AS date, amount, method, status, note FROM payouts WHERE user_id = $1 ORDER BY date DESC, id DESC", [row.id]),
+    pool.query("SELECT e.release_id, e.month, e.amount FROM release_earnings e JOIN releases r ON r.id = e.release_id WHERE r.user_id = $1", [row.id]),
+    Plans.listForUser(row.id)
   ]);
   sendJson(res, 200, {
     user: userFromRow(row),
     releases: rels.rows.map(function (r) { return r.data; }),
     payouts: pays.rows.map(payoutFromRow),
+    earnings: earn.rows.map(function (e) { return { releaseId: e.release_id, month: e.month, amount: Number(e.amount) || 0 }; }),
+    planRequests: planReqs,
     monthEnd: Report.MONTH_END
   });
 }
@@ -313,7 +316,11 @@ async function handleSignup(req, res) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "Enter a valid email address.");
   if (password.length < 8) return fail(res, 400, "Your password needs at least 8 characters.");
   if (password.length > 200) return fail(res, 400, "That password is too long.");
-  const planId = CFG.plans.some(function (p) { return p.id === d.plan; }) ? d.plan : "free";
+  const wantedPlan = CFG.plans.find(function (p) { return p.id === d.plan; });
+  const paidPlan = wantedPlan && wantedPlan.price > 0 ? wantedPlan : null;
+  // Paid plans are never granted for free: the account starts on Free and a
+  // plan request waits for staff to confirm the payment.
+  const planId = paidPlan ? "free" : (wantedPlan ? wantedPlan.id : "free");
   const country = CFG.countries.includes(d.country) ? d.country : "United States";
   const id = uid("u");
   try {
@@ -322,8 +329,23 @@ async function handleSignup(req, res) {
       [id, name.slice(0, 80), email, hashPassword(password), planId, country]
     );
     await createSession(req, res, id);
-    await Discord.send("New account: " + name.slice(0, 80) + " (" + email + ") — " + SITE_URL + "/admin/accounts/");
-    sendJson(res, 201, { user: userFromRow(r.rows[0]) });
+    let planRequest = null;
+    if (paidPlan) {
+      const reqRes = await Plans.createRequest(id, paidPlan.id);
+      planRequest = reqRes.request || null;
+    }
+    await Discord.send("New account: " + name.slice(0, 80) + " (" + email + ")" + (paidPlan ? " — asked for the " + paidPlan.name + " plan" : "") + " — " + SITE_URL + (paidPlan ? "/admin/plans/" : "/admin/accounts/"));
+    if (paidPlan) {
+      await Mail.send({
+        to: email,
+        subject: "Your sailboat account and plan request",
+        text: "Hi " + name.slice(0, 80) + ",\n\n" +
+          "Your sailboat account is ready on the Free plan.\n" +
+          "You asked for the " + paidPlan.name + " plan ($" + paidPlan.price + "/mo). The sailboat team will activate it as soon as your payment is confirmed.\n\n" +
+          "You can log in and start your first release now.\n\nsailboat"
+      });
+    }
+    sendJson(res, 201, { user: userFromRow(r.rows[0]), planRequest: planRequest });
   } catch (e) {
     if (e.code === "23505") return fail(res, 409, "An account with that email already exists. Log in instead.");
     throw e;
@@ -394,21 +416,22 @@ async function handleSaveRelease(req, res) {
     const r = await pool.query("SELECT * FROM releases WHERE id = $1", [wantedId]);
     existing = r.rows[0] || null;
     if (!existing || existing.user_id !== user.id) return fail(res, 404, "Release not found.");
-    if (existing.status !== "draft") return fail(res, 409, "Only drafts can be edited here.");
+    if (existing.status !== "draft" && existing.status !== "changes_requested") return fail(res, 409, "Only drafts and releases with changes requested can be edited here.");
   }
 
-  const status = input.status === "in_review" ? "in_review" : "draft";
+  const status = input.status === "in_review" ? "in_review" : (existing && existing.status === "changes_requested" ? "changes_requested" : "draft");
   const doc = cleanRelease(input);
   doc.id = existing ? existing.id : uid("rel");
   doc.userId = user.id;
   doc.status = status;
   if (doc.audioKey && !doc.audioKey.startsWith("masters/" + user.id + "/")) doc.audioKey = "";
   if (doc.coverKey && !doc.coverKey.startsWith("covers/" + user.id + "/")) doc.coverKey = "";
-  doc.demoStreams = existing ? (Number(existing.data.demoStreams) || 0) : 0;
   doc.createdAt = existing ? existing.data.createdAt : nowISO();
   doc.submittedAt = existing ? (existing.data.submittedAt || "") : "";
   doc.liveAt = "";
   doc.takenDownAt = "";
+  doc.reviewNote = existing ? String(existing.data.reviewNote || "") : "";
+  doc.reviewAt = existing ? String(existing.data.reviewAt || "") : "";
   doc.slug = existing ? existing.slug : await uniqueSlug(doc.artist, doc.title, doc.id);
 
   if (status === "in_review") {
@@ -426,6 +449,8 @@ async function handleSaveRelease(req, res) {
     if (!doc.upc) doc.upc = newUPC();
     if (!doc.isrc) doc.isrc = newISRC();
     doc.submittedAt = nowISO();
+    doc.reviewNote = "";
+    doc.reviewAt = "";
   }
 
   await saveReleaseRow(doc);
@@ -467,32 +492,39 @@ async function handleReleaseAction(req, res, id) {
   const doc = row.data;
   const now = nowISO();
   if (action === "approve") {
-    if (row.status !== "in_review") return fail(res, 409, "Only releases in review can be approved.");
-    doc.status = "live";
-    if (!doc.liveAt) doc.liveAt = now;
+    // Review decisions belong to staff. Artists see the result on their release page.
+    return fail(res, 403, "Staff review their releases. You get an email and a status update as soon as it is approved or needs changes.");
   } else if (action === "takedown") {
-    if (row.status !== "live") return fail(res, 409, "Only live releases can be taken down.");
+    if (row.status !== "live" && row.status !== "approved") return fail(res, 409, "Only live releases can be taken down.");
     doc.status = "taken_down";
     doc.takenDownAt = now;
   } else if (action === "relist") {
     if (row.status !== "taken_down") return fail(res, 409, "Only taken-down releases can be relisted.");
-    doc.status = "live";
+    // A relist goes back to review so staff can deliver it again.
+    doc.status = "in_review";
     doc.takenDownAt = "";
-    if (!doc.liveAt) doc.liveAt = now;
+    doc.submittedAt = now;
   } else {
     return fail(res, 400, "Unknown action.");
   }
   await saveReleaseRow(doc);
-  if (action === "approve" || action === "relist") {
-    await Discord.send("Release live: \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " — " + SITE_URL + "/admin/release/?id=" + encodeURIComponent(doc.id));
+  if (action === "takedown") {
+    await Discord.send("Takedown requested: \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " (" + (userRow.name || userRow.email) + ") — " + SITE_URL + "/admin/release/?id=" + encodeURIComponent(doc.id));
     await Mail.send({
       to: userRow.email,
-      subject: "Your release is live on sailboat",
+      subject: "Takedown started for your release",
       text: "Hi " + (userRow.name || "there") + ",\n\n" +
-        "Your release \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "") + " is now live.\n" +
-        "Release date: " + (doc.releaseDate || "") + "\n" +
-        "Stores: " + ((doc.stores || []).length) + "\n\n" +
-        "Share your smart link and check your release page in the sailboat dashboard.\n\nsailboat"
+        "Your release \"" + (doc.title || "Untitled") + "\" is marked as taken down. The sailboat team removes it from the stores you selected.\n\n" +
+        "You can relist it later from the release page in your dashboard.\n\nsailboat"
+    });
+  } else if (action === "relist") {
+    await Discord.send("Relist requested: \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " — " + SITE_URL + "/admin/release/?id=" + encodeURIComponent(doc.id));
+    await Mail.send({
+      to: userRow.email,
+      subject: "Your relist request is in review",
+      text: "Hi " + (userRow.name || "there") + ",\n\n" +
+        "Your request to relist \"" + (doc.title || "Untitled") + "\" was sent to review. The sailboat team will deliver it to your stores again.\n\n" +
+        "sailboat"
     });
   }
   sendJson(res, 200, { release: doc });
@@ -503,7 +535,7 @@ async function handlePublicRelease(req, res, query) {
   if (!slug) return sendJson(res, 200, { release: null });
   const r = await pool.query("SELECT id, data FROM releases WHERE slug = $1", [slug]);
   const rel = r.rows[0] && r.rows[0].data;
-  if (!rel || rel.status === "draft") return sendJson(res, 200, { release: null });
+  if (!rel || rel.status === "draft" || rel.status === "changes_requested") return sendJson(res, 200, { release: null });
   const pc = await pool.query("SELECT count(*)::int AS n FROM presaves WHERE release_id = $1", [r.rows[0].id]);
   const presaveCount = Number(pc.rows[0] && pc.rows[0].n) || 0;
   sendJson(res, 200, {
@@ -659,6 +691,7 @@ async function handleApi(req, res, url) {
     }
   }
   if (method === "GET" && p === "/api/bootstrap") return handleBootstrap(req, res);
+  if (await Plans.handle(req, res, p, method)) return;
   if (method === "POST" && p === "/api/auth/signup") return handleSignup(req, res);
   if (method === "POST" && p === "/api/auth/login") return handleLogin(req, res);
   if (method === "POST" && p === "/api/auth/logout") return handleLogout(req, res);
@@ -796,34 +829,22 @@ const server = http.createServer(function (req, res) {
 
 /* --------------------------------- boot ---------------------------------- */
 
-async function seedDemo() {
-  const hash = hashPassword(DEMO_USER.password);
+// Safe cleanup for databases that still hold the old sample artist and sample data.
+// The demo account (u_demo / demo@sailboat.fm) is removed when it exists; real
+// accounts such as Tide & Ember are never touched. Safe to run on every boot.
+async function cleanupDemoData() {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    await client.query(
-      "INSERT INTO users (id, name, legal_name, email, password_hash, plan, country, payout_method, payout_email, bio, created_at) " +
-      "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO NOTHING",
-      [DEMO_USER.id, DEMO_USER.name, DEMO_USER.legalName, DEMO_USER.email, hash, DEMO_USER.plan, DEMO_USER.country, DEMO_USER.payoutMethod, DEMO_USER.payoutEmail, DEMO_USER.bio, DEMO_USER.createdAt]
-    );
-    for (const rel of DEMO_RELEASES) {
-      await client.query(
-        "INSERT INTO releases (id, user_id, slug, status, created_at, submitted_at, live_at, taken_down_at, data) " +
-        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
-        [rel.id, rel.userId, rel.slug, rel.status, rel.createdAt, rel.submittedAt || null, rel.liveAt || null, rel.takenDownAt || null, JSON.stringify(rel)]
-      );
-    }
-    for (const po of DEMO_PAYOUTS) {
-      await client.query(
-        "INSERT INTO payouts (id, user_id, date, amount, method, status, note) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING",
-        [po.id, po.userId, po.date, po.amount, po.method, po.status, po.note]
-      );
-    }
-    await Finance.seedDemoEarnings(client);
+    const delEarn = await client.query("DELETE FROM release_earnings WHERE updated_by_email = 'demo@sailboat.fm' OR updated_by = 'Demo data'");
+    const delUsers = await client.query("DELETE FROM users WHERE id = 'u_demo' OR lower(email) = 'demo@sailboat.fm' RETURNING id");
+    const delRels = await client.query("DELETE FROM releases WHERE id IN ('rel_night_ferry','rel_salt_static','rel_old_signal','rel_harbor_lights','rel_lantern_tape','rel_signal_draft') OR user_id = 'u_demo'");
     await client.query("COMMIT");
+    const removed = (delUsers.rowCount || 0) + (delRels.rowCount || 0) + (delEarn.rowCount || 0);
+    if (removed) console.log("[cleanup] removed old sample rows: " + delUsers.rowCount + " account(s), " + delRels.rowCount + " release(s), " + delEarn.rowCount + " earnings row(s)");
   } catch (e) {
     await client.query("ROLLBACK");
-    throw e;
+    console.error("[cleanup] skipped:", e && e.message || e);
   } finally {
     client.release();
   }
@@ -832,7 +853,7 @@ async function seedDemo() {
 async function boot() {
   const schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
   await pool.query(schema);
-  if (SEED_DEMO) await seedDemo();
+  await cleanupDemoData();
   server.listen(PORT, "0.0.0.0", function () {
     console.log("Sailboat server listening on port " + PORT + " (env: " + NODE_ENV + ", db: " + (isLocalDb(DATABASE_URL) ? "local" : "remote") + ")");
   });

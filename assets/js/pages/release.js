@@ -58,15 +58,21 @@
     if (r.status === "draft") {
       items.push({ title: "Not submitted yet", date: "", state: "", text: "Submit this draft for review when the details are complete." });
     } else if (r.status === "in_review") {
-      items.push({ title: "In review", date: r.submittedAt, state: "current", text: "Sailboat is checking your release. Typical review time is 2–5 days. In this demo, press “Simulate review” to go live." });
-      items.push({ title: "Go live", date: "", state: "", text: "Scheduled for " + UI.fmtDate(r.releaseDate) + " once approved." });
+      items.push({ title: "In review", date: r.submittedAt, state: "current", text: "The sailboat team is checking your release. Typical review time is 2–5 days. You get an email when it is approved or needs changes." });
+      items.push({ title: "Go live", date: "", state: "", text: "Planned for " + UI.fmtDate(r.releaseDate) + " once approved and delivered." });
+    } else if (r.status === "changes_requested") {
+      items.push({ title: "Changes requested", date: r.reviewAt || r.submittedAt, state: "current", text: r.reviewNote || "The sailboat team asked for changes. Edit the release and submit it again." });
+      items.push({ title: "Resubmit for review", date: "", state: "", text: "Edit the release page details, then submit it for review again." });
+    } else if (r.status === "approved") {
+      items.push({ title: "Approved", date: r.reviewAt || r.submittedAt, state: "done", text: "Review passed. The sailboat team is preparing delivery to your stores." });
+      items.push({ title: "Go live", date: r.releaseDate, state: "current", text: "Delivery starts for " + UI.fmtDate(r.releaseDate) + "." });
     } else if (r.status === "live" || r.status === "taken_down") {
-      items.push({ title: "Approved and delivered", date: r.liveAt, state: "done", text: "Delivered to " + (r.stores || []).length + " stores. Release date: " + UI.fmtDate(r.releaseDate) + "." });
+      items.push({ title: "Approved and delivered", date: r.liveAt, state: "done", text: "Delivered by the sailboat team to " + (r.stores || []).length + " stores. Release date: " + UI.fmtDate(r.releaseDate) + "." });
     }
     if (r.takenDownAt && r.status === "taken_down") {
-      items.push({ title: "Taken down", date: r.takenDownAt, state: "current", text: "Removed from stores on request. Relist the release to deliver it again." });
+      items.push({ title: "Taken down", date: r.takenDownAt, state: "current", text: "Removed from stores on request. Relist the release to send it back to review." });
     } else if (r.liveAt && r.status === "live") {
-      items.push({ title: "Live on stores", date: r.liveAt, state: "done", text: "Streams and earnings appear in Royalties after the first report." });
+      items.push({ title: "Live on stores", date: r.liveAt, state: "done", text: "Earnings appear in Royalties after the sailboat team enters each monthly report." });
     }
     return '<div class="timeline">' + items.map(function (it) {
       return '<div class="tl-item' + (it.state ? " is-" + it.state : "") + '">' +
@@ -94,7 +100,7 @@
     const pLine = "℗ " + year + " " + label;
     const cLine = "© " + year + " " + label + ". All rights reserved.";
     const delivered = r.status === "live";
-    const pending = r.status === "in_review";
+    const pending = r.status === "in_review" || r.status === "approved";
     const removed = r.status === "taken_down";
     const word = delivered ? "Delivered" : pending ? "Pending" : removed ? "Removed" : "Not submitted";
     const chips = stores.map(function (name) {
@@ -102,7 +108,7 @@
     }).join("");
     let note = "Submit the draft to start delivery.";
     if (delivered) note = "Delivered to " + stores.length + (stores.length === 1 ? " store" : " stores") + " on " + UI.fmtDate(r.liveAt) + ".";
-    else if (pending) note = "Waiting for review. Delivery starts after approval.";
+    else if (pending) note = r.status === "approved" ? "Approved. The sailboat team delivers it to your stores by hand." : "Waiting for review. Delivery starts after approval.";
     else if (removed) note = "Removed from stores on " + UI.fmtDate(r.takenDownAt || r.liveAt) + ".";
     return '<p class="hint" style="margin-bottom:12px">' + note + "</p>" +
       '<div class="chips" style="margin-bottom:16px">' + (chips || '<span class="chip chip--muted">No stores selected</span>') + "</div>" +
@@ -132,8 +138,10 @@
       actions = '<button type="button" class="btn btn--red" data-act="submit">Submit for review</button>' +
         '<a class="btn" href="../new/?id=' + encodeURIComponent(rel.id) + '">Edit draft</a>' +
         '<button type="button" class="btn" data-act="delete">Delete draft</button>';
-    } else if (rel.status === "in_review") {
-      actions = '<button type="button" class="btn btn--ink" data-act="approve">Simulate review → go live</button>';
+    } else if (rel.status === "changes_requested") {
+      actions = '<a class="btn btn--red" href="../new/?id=' + encodeURIComponent(rel.id) + '">Edit and resubmit</a>';
+    } else if (rel.status === "in_review" || rel.status === "approved") {
+      actions = "";
     } else if (rel.status === "live") {
       actions = '<button type="button" class="btn" data-act="takedown">Take down</button>';
     } else {
@@ -141,11 +149,10 @@
     }
     actions += '<button type="button" class="btn" data-act="promo">Request promo</button>';
 
-    const streamsTxt = rep.totalStreams ? UI.num(rep.totalStreams) : (rep.awaiting ? "Awaiting" : "—");
-    const earnTxt = rep.totalEarnings ? UI.money(rep.totalEarnings) : (rep.awaiting ? "Awaiting" : "—");
-    let repHint = "No royalties yet.";
-    if (rep.awaiting) repHint = "Reports appear after the first full month on sale.";
-    else if (rep.totalEarnings) repHint = "Sample data across " + rep.byStore.length + " stores.";
+    const earnTxt = rep.totalEarnings ? UI.money(rep.totalEarnings) : (rep.awaiting ? "Awaiting report" : "—");
+    let repHint = "No earnings reported yet.";
+    if (rep.awaiting) repHint = "Earnings appear here after the team enters your first monthly report.";
+    else if (rep.monthly.length) repHint = "From " + rep.monthly.length + " monthly report" + (rep.monthly.length === 1 ? "" : "s") + ".";
 
     const chips = CFG.stores.map(function (s) {
       const on = stores.indexOf(s.name) !== -1;
@@ -163,7 +170,7 @@
 
     root.innerHTML =
       '<a class="back-link" href="../releases/">← All releases</a>' +
-      UI.demoNotice("This release is saved in the Sailboat demo database. Review, store delivery and takedowns are simulated for the demo.") +
+      (rel.status === "changes_requested" ? UI.note('<strong>Changes requested by the sailboat team.</strong> ' + UI.esc(rel.reviewNote || "Please check the release details and submit it again.") + (rel.reviewAt ? ' <span class="muted">(' + UI.fmtDate(rel.reviewAt) + ')</span>' : ''), "Review", false) : "") +
       '<div class="detail-grid">' +
         '<aside class="detail-side">' +
           UI.cover(rel) +
@@ -179,9 +186,9 @@
           "</div>" +
           '<div class="side-block">' +
             '<div class="side-label">Royalties</div>' +
-            '<div class="side-stat"><span>Streams</span><strong>' + streamsTxt + "</strong></div>" +
+            '<div class="side-stat"><span>Monthly reports</span><strong>' + (rep.monthly.length ? rep.monthly.length : "—") + "</strong></div>" +
             '<div class="side-stat"><span>Earnings</span><strong>' + earnTxt + "</strong></div>" +
-            '<div class="side-stat"><span>Status</span><strong>' + (rel.status === "live" ? "Earning" : rel.status === "taken_down" ? "Stopped" : "Not live yet") + "</strong></div>" +
+            '<div class="side-stat"><span>Status</span><strong>' + (rel.status === "live" ? "Live" : rel.status === "taken_down" ? "Stopped" : rel.status === "approved" ? "Approved" : rel.status === "changes_requested" ? "Changes requested" : rel.status === "in_review" ? "In review" : "Not submitted") + "</strong></div>" +
             '<p class="hint">' + repHint + ' <a class="link" href="../royalties/">Royalties</a></p>' +
           "</div>" +
         "</aside>" +
@@ -207,7 +214,7 @@
               cell("Tracks on release", tracks.length + (tracks.length === 1 ? " track" : " tracks")) +
               cell("Release date", UI.fmtDate(rel.releaseDate)) +
               cell("Explicit lyrics", rel.explicit ? "Yes" : "No") +
-              cell("Audio file", rel.audioName ? UI.esc(rel.audioName) + (rel.audioSize ? ' <span class="muted">(' + UI.fileSize(rel.audioSize) + ")</span>" : "") + (rel.audioKey ? ' <a class="link" href="' + UI.esc(SB.audioUrl(rel.id)) + '" target="_blank" rel="noopener">Play master</a>' : "") : '<span class="muted">Not attached (demo)</span>') +
+              cell("Audio file", rel.audioName ? UI.esc(rel.audioName) + (rel.audioSize ? ' <span class="muted">(' + UI.fileSize(rel.audioSize) + ")</span>" : "") + (rel.audioKey ? ' <a class="link" href="' + UI.esc(SB.audioUrl(rel.id)) + '" target="_blank" rel="noopener">Play master</a>' : "") : '<span class="muted">Not attached</span>') +
               cell("UPC", rel.upc ? '<span class="mono">' + UI.esc(rel.upc) + "</span>" : '<span class="muted">Generated when you submit</span>') +
               cell("ISRC", rel.isrc ? '<span class="mono">' + UI.esc(rel.isrc) + "</span>" : '<span class="muted">Generated when you submit</span>') +
               cell("Label line", UI.esc(rel.labelLine || "—"), true) +
@@ -334,7 +341,7 @@
           const ok = await UI.confirm({
             kicker: "Submit for review",
             title: "Submit “" + rel.title + "” for review?",
-            body: "Sailboat checks your metadata and sends the track to your selected stores. Review is not automatic in this demo: use the simulate button on this page to approve it.",
+            body: "The sailboat team checks your metadata and artwork. You get an email and a status update on this page when it is approved or needs changes.",
             confirmText: "Submit for review"
           });
           if (!ok) return;
@@ -351,26 +358,11 @@
           render();
           return;
         }
-        if (act === "approve") {
-          const ok = await UI.confirm({
-            kicker: "Demo action",
-            title: "Simulate approval?",
-            body: "This marks the release as live right now. In a real service, review takes 2–5 days.",
-            confirmText: "Mark as live"
-          });
-          if (!ok) return;
-          const res = await SB.releaseAction(rel.id, "approve");
-          if (!res.ok) { UI.toast(res.error || "Could not approve the release. Try again.", "error"); return; }
-          rel = res.release;
-          UI.toast("Approved. The release is live in the demo.");
-          render();
-          return;
-        }
         if (act === "takedown") {
           const ok = await UI.confirm({
             kicker: "Take down",
             title: "Take down “" + rel.title + "”?",
-            body: "The track will be removed from stores and stops earning. You can relist it later in this demo.",
+            body: "The release is removed from your selected stores and stops earning. The sailboat team is notified and you can relist it later.",
             confirmText: "Take down",
             danger: true
           });
@@ -378,7 +370,7 @@
           const res = await SB.releaseAction(rel.id, "takedown");
           if (!res.ok) { UI.toast(res.error || "Could not take down the release. Try again.", "error"); return; }
           rel = res.release;
-          UI.toast("Release taken down (demo).");
+          UI.toast("Takedown started. The sailboat team removes the release from your stores.");
           render();
           return;
         }
@@ -386,14 +378,14 @@
           const ok = await UI.confirm({
             kicker: "Relist",
             title: "Relist “" + rel.title + "”?",
-            body: "The release goes back to your selected stores with the same release date and codes.",
+            body: "The release goes back to review so the sailboat team can deliver it to your selected stores again with the same release date and codes.",
             confirmText: "Relist"
           });
           if (!ok) return;
           const res = await SB.releaseAction(rel.id, "relist");
           if (!res.ok) { UI.toast(res.error || "Could not relist the release. Try again.", "error"); return; }
           rel = res.release;
-          UI.toast("Release relisted (demo).");
+          UI.toast("Relist sent for review.");
           render();
           return;
         }

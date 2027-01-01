@@ -66,12 +66,13 @@ label.
 - **Payments** (plan upgrades) are wired in `assets/js/config.js` under
   `payments`. Paste a payment link per paid plan from Stripe Payment Links,
   Lemon Squeezy, Paddle or any provider that gives hosted links. With no link
-  set, sailboat uses the built-in demo checkout: a pending payment is recorded
-  and can be marked as paid in the dashboard to switch the plan.
-- **Distribution** (sending releases to stores) is simulated in the demo. To
-  connect a real distributor, replace the delivery step in `server/index.js`
-  with calls to the distributor API, and use the release metadata that
-  sailboat already stores: label line, copyright line, UPC, ISRC, stores and
-  release date.
+  set, the artist sends a plan request and the sailboat team confirms the
+  payment by hand. In both cases staff activate the plan in `/admin/plans/`.
+- **Distribution** (sending releases to stores) is done by hand at this stage.
+  The sailboat team delivers each approved release in the store dashboard and
+  marks store delivery on the release page in `/admin/`. To connect a
+  distributor API (for example SpaceMedia), replace the manual delivery step
+  with calls to that API and use the release metadata that sailboat already
+  stores: label line, copyright line, UPC, ISRC, stores and release date.
 - **Credits** on the release page show the YouTube credit, P-line, C-line,
   UPC and ISRC for each release.

@@ -13,9 +13,11 @@ module.exports = function createAdmin(deps) {
   const discord = deps.discord;
   const siteUrl = String(deps.siteUrl || CFG.siteUrl || "").replace(/\/$/, "");
 
-const ADMIN_STATUSES = ["draft", "submitted", "in_review", "approved", "delivered", "live", "rejected", "takedown"];
-const ADMIN_STATUS_LABELS = { draft: "Draft", submitted: "Submitted", in_review: "In review", approved: "Approved", delivered: "Delivered", live: "Live", rejected: "Rejected", takedown: "Takedown" };
+// Real release lifecycle: draft -> in_review -> approved / changes_requested -> live -> takedown.
+const ADMIN_STATUSES = ["draft", "in_review", "approved", "changes_requested", "live", "takedown"];
+const ADMIN_STATUS_LABELS = { draft: "Draft", in_review: "In review", approved: "Approved", changes_requested: "Changes requested", live: "Live", takedown: "Takedown", submitted: "Submitted", delivered: "Delivered", rejected: "Rejected" };
 const STORE_STATUSES = ["pending", "delivered", "failed"];
+const RELEASE_STATUS_FOR = { draft: "draft", in_review: "in_review", approved: "approved", changes_requested: "changes_requested", live: "live", takedown: "taken_down" };
 
 function isoOrEmpty(v) {
   if (!v) return "";
@@ -23,6 +25,8 @@ function isoOrEmpty(v) {
 }
 function baseAdminStatus(releaseStatus) {
   if (releaseStatus === "in_review") return "in_review";
+  if (releaseStatus === "approved") return "approved";
+  if (releaseStatus === "changes_requested") return "changes_requested";
   if (releaseStatus === "live") return "live";
   if (releaseStatus === "taken_down") return "takedown";
   return "draft";
@@ -106,6 +110,7 @@ async function handleAdminReleaseGet(req, res, id) {
   if (!row) return fail(res, 404, "Release not found.");
   const data = row.data || {};
   const effective = effectiveAdminStatus(row.status, row.admin_status);
+  const releaseStatus = row.status;
   const [deliv, hist, pre] = await Promise.all([
     pool.query("SELECT store, status, updated_by, updated_at FROM release_store_delivery WHERE release_id = $1", [id]),
     pool.query("SELECT * FROM admin_history WHERE release_id = $1 ORDER BY created_at DESC, id DESC LIMIT 100", [id]),
@@ -123,6 +128,7 @@ async function handleAdminReleaseGet(req, res, id) {
   const tracks = Array.isArray(data.tracks) ? data.tracks : [];
   sendJson(res, 200, {
     release: data,
+    releaseStatus: releaseStatus,
     account: { id: row.user_id, name: row.account_name || "", email: row.account_email || "", plan: row.account_plan || "free", isStaff: !!row.account_staff },
     admin: {
       status: effective,
@@ -153,21 +159,39 @@ async function handleAdminReleaseStatus(req, res, id) {
   if (!r.rows.length) return fail(res, 404, "Release not found.");
   const prev = effectiveAdminStatus(r.rows[0].base_status, r.rows[0].admin_status);
   if (prev === status) return sendJson(res, 200, { ok: true, status: status, unchanged: true });
+  const now = new Date().toISOString();
+  const doc = Object.assign({}, r.rows[0].data || {});
+  const releaseStatus = RELEASE_STATUS_FOR[status] || "draft";
+  const note = String((body.data || {}).note == null ? "" : body.data.note).replace(/\u0000/g, "").trim().slice(0, 1000);
+  doc.status = releaseStatus;
+  if (status === "live" && !doc.liveAt) doc.liveAt = now;
+  if (status === "takedown") doc.takenDownAt = now;
+  if (status === "changes_requested") {
+    doc.reviewNote = note || "Please check the release details and submit it again.";
+    doc.reviewAt = now;
+  } else if (status === "in_review") {
+    doc.reviewNote = "";
+    doc.reviewAt = "";
+  }
+  await pool.query(
+    "UPDATE releases SET status = $1, live_at = $2, taken_down_at = $3, data = $4 WHERE id = $5",
+    [releaseStatus, doc.liveAt || null, doc.takenDownAt || null, JSON.stringify(doc), id]
+  );
   await pool.query(
     "INSERT INTO release_admin (release_id, status, updated_by, updated_by_email, updated_at) VALUES ($1, $2, $3, $4, now()) " +
     "ON CONFLICT (release_id) DO UPDATE SET status = EXCLUDED.status, updated_by = EXCLUDED.updated_by, updated_by_email = EXCLUDED.updated_by_email, updated_at = now()",
     [id, status, actor.name || actor.email, actor.email]
   );
-  await logAdmin(id, actor, "Status changed", (ADMIN_STATUS_LABELS[prev] || prev) + " → " + (ADMIN_STATUS_LABELS[status] || status));
-  const notice = {
-    approved: { subject: "Your release was approved", line: "was approved and is being prepared for delivery." },
-    live: { subject: "Your release is live", line: "is now live." },
-    rejected: { subject: "Your release was rejected", line: "was rejected in review. Check the release page in your dashboard and reply to this email if you have questions." }
-  }[status];
-  const doc = r.rows[0].data || {};
-  if (discord && (status === "approved" || status === "live" || status === "rejected")) {
-    await discord.send("Release " + status + ": \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " — " + siteUrl + "/admin/release/?id=" + encodeURIComponent(id));
+  await logAdmin(id, actor, "Status changed", (ADMIN_STATUS_LABELS[prev] || prev) + " → " + (ADMIN_STATUS_LABELS[status] || status) + (note && status === "changes_requested" ? " · " + note : ""));
+  if (discord && (status === "approved" || status === "live" || status === "changes_requested" || status === "takedown")) {
+    await discord.send("Release " + (ADMIN_STATUS_LABELS[status] || status).toLowerCase() + ": \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " — " + siteUrl + "/admin/release/?id=" + encodeURIComponent(id));
   }
+  const notice = {
+    approved: { subject: "Your release was approved", line: "was approved. The sailboat team is preparing it for delivery to your stores." },
+    live: { subject: "Your release is live", line: "is now live. The sailboat team has delivered it to your selected stores." },
+    changes_requested: { subject: "Changes requested for your release", line: "needs a few changes before it can be approved.\n\nReview note:\n" + doc.reviewNote + "\n\nOpen the release page in your dashboard, edit the details and submit it again." },
+    takedown: { subject: "Your release was taken down", line: "was taken down. The sailboat team removes it from the stores you selected." }
+  }[status];
   if (notice && r.rows[0].owner_email) {
     await mail.send({
       to: r.rows[0].owner_email,
@@ -178,7 +202,7 @@ async function handleAdminReleaseStatus(req, res, id) {
         "You can see the release on its page in your sailboat dashboard.\n\nsailboat"
     });
   }
-  sendJson(res, 200, { ok: true, status: status });
+  sendJson(res, 200, { ok: true, status: status, releaseStatus: releaseStatus, reviewNote: doc.reviewNote || "" });
 }
 
 async function handleAdminReleaseStore(req, res, id) {

@@ -1,6 +1,6 @@
 /* sailboat — central configuration file.
  *
- * Change plan prices, limits, features, stores and demo settings HERE.
+ * Change plan prices, limits, features, stores and payment settings HERE.
  * Every page reads from this object, so one edit updates the whole site.
  */
 (function (root) {
@@ -9,18 +9,17 @@
     name: "sailboat",
     company: "sailboat",
     label: "sailboat",
-    supportEmail: "hello@sailboat-distro.github.io",
+    supportEmail: "hello@sailboat.us.ci",
     siteUrl: "https://sailboat.us.ci",
-    copyright: "© 2026 sailboat. Music distribution for independent artists and labels.",
-    demoNote: "Demo build: accounts and releases are stored in the sailboat demo database. No real payments and no real store delivery."
+    copyright: "© 2027 sailboat. Music distribution for independent artists and labels."
   },
 
   currency: "USD",
 
-  // Payout settings (demo only)
+  // Payout settings
   minPayout: 10,
   payoutSchedule: "Monthly, around the 28th",
-  // Demo only: Label+ promises faster payouts. This is the text shown for it.
+  // Label+ promises faster payouts. This is the text shown for it.
   fasterPayoutsNote: "Payouts within 7 days",
 
   // Numbers used in marketing copy
@@ -31,15 +30,12 @@
 
   // Payments (the site owner sets this up).
   // Paste a payment link for each paid plan from your provider (Stripe Payment
-  // Links, Lemon Squeezy, Paddle, ...). The customer is sent there to pay.
-  // Leave a link empty to use the built-in demo checkout: a pending payment is
-  // saved and can be marked as paid in the dashboard, which switches the plan.
-  // autoConfirm: true lets the buyer mark a link payment as paid in the demo.
-  // Set it to false once your provider confirms payments by webhook.
+  // Links, Lemon Squeezy, Paddle, ...). The customer is sent there to pay, and
+  // a plan request is saved for staff. Without a link, the request is saved and
+  // staff confirm the payment and activate the plan in /admin/plans/.
   payments: {
-    provider: "demo",
-    links: { basic: "", artist: "", label: "", label_plus: "" },
-    autoConfirm: true
+    provider: "link",
+    links: { basic: "", artist: "", label: "", label_plus: "" }
   },
 
   /* ------------------------------------------------------------------ *
@@ -282,10 +278,8 @@
 
   /* ------------------------------------------------------------------ *
    * STORES — names shown on the site and in the picker.
-   * weight + rate are demo numbers for sample royalty reports.
-   *   weight: share of a release's streams (paid stores should add up to 1)
-   *   rate:   approximate payout per stream in USD (demo value)
-   * Use weight 0 for stores that do not report royalties in this demo.
+   * weight + rate are planning values used by the split calculator and promo
+   * pages for rough estimates only. Real earnings come from staff reports.
    * ------------------------------------------------------------------ */
   stores: [
     { name: "Spotify", kind: "Streaming", weight: 0.42, rate: 0.0034 },
@@ -319,7 +313,7 @@
     "Nigeria", "Ghana", "South Africa", "India", "Japan", "South Korea", "Philippines", "Other"
   ],
 
-  payoutMethods: ["PayPal", "Bank transfer (demo)", "Wise (demo)"]
+  payoutMethods: ["PayPal", "Bank transfer", "Wise"]
   };
 
   // API base for the browser. The static site is served from sailboat.us.ci

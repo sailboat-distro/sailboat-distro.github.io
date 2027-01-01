@@ -7,15 +7,6 @@
 "use strict";
 const CFG = require("../assets/js/config.js");
 
-const DEMO_EARNINGS = {
-  rel_night_ferry: { "2026-10": 120.50, "2026-11": 240.80, "2026-12": 310.40 },
-  rel_salt_static: { "2026-08": 210.00, "2026-09": 420.00, "2026-10": 390.00, "2026-11": 330.00, "2026-12": 280.00 },
-  rel_old_signal: {
-    "2026-03": 90.00, "2026-04": 120.00, "2026-05": 100.00, "2026-06": 140.00,
-    "2026-07": 130.00, "2026-08": 110.00, "2026-09": 95.00, "2026-10": 150.00
-  }
-};
-
 module.exports = function createFinance(deps) {
   const pool = deps.pool;
   const uid = deps.uid;
@@ -283,20 +274,7 @@ module.exports = function createFinance(deps) {
     return false;
   }
 
-  async function seedDemoEarnings(client) {
-    for (const releaseId of Object.keys(DEMO_EARNINGS)) {
-      const months = DEMO_EARNINGS[releaseId];
-      for (const month of Object.keys(months)) {
-        await client.query(
-          "INSERT INTO release_earnings (release_id, month, amount, updated_by, updated_by_email) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (release_id, month) DO NOTHING",
-          [releaseId, month, months[month], "Demo data", "demo@sailboat.fm"]
-        );
-      }
-    }
-  }
-
   return {
-    handle: handle, getSummary: getSummary,
-    seedDemoEarnings: seedDemoEarnings, normStatus: normStatus
+    handle: handle, getSummary: getSummary, normStatus: normStatus
   };
 };
