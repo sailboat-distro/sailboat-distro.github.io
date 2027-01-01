@@ -1,6 +1,6 @@
 # Sailboat
 
-Music distribution website for independent artists and labels. A standalone product run by **Softmap** (Cyntron Records).
+Music distribution website for independent artists and labels. A standalone Sailboat product.
 
 Sailboat is a small Node server (no framework: `http`, `pg`) that serves the static site and a JSON API at `/api/*`. Accounts, sessions, releases and payouts live in **PostgreSQL (Neon)** through `DATABASE_URL`. It is ready to run on **Render's free web service** with a `render.yaml` blueprint.
 
@@ -48,7 +48,18 @@ Copy `.env.example` to `.env` for local development. `.env` is ignored by git.
 
 1. **Create a Neon project** at <https://console.neon.tech/signup> (free plan). In the project, press **Connect**, pick the **Pooled connection** string and copy it (it looks like `postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require`). No manual SQL is needed: the server creates the tables on first boot.
 2. **Push this repo to GitHub** (or use an existing copy).
-3. In the **Render dashboard** → **New** → **Blueprint**, pick the repo. Render reads `render.yaml` and proposes a free web service named `sailboat` (`npm install --omit=dev`, `npm start`, health check `/api/health`).
+3. In the **Render dashboard** → **New** → **Blueprint**, pick the repo. Render reads `render.yaml` and proposes a free web service named `sailboat-distro-backend-api` with these settings:
+
+   | Setting | Value |
+   | --- | --- |
+   | Build command | `npm install --omit=dev` |
+   | Start command | `npm start` |
+   | Health check path | `/api/health` |
+   | Node version | `22` (from `.node-version`; `wav2flac` needs Node 22.12 or newer) |
+
+   The repo has a `package-lock.json`, a `build` script that is a no-op (exit 0) and a `start` script (`node server/index.js`). So `npm install --omit=dev`, `npm ci`, `npm run build` and `npm start` all succeed. If the Render service already exists, open **Settings → Build & Deploy** and set the build command to `npm install --omit=dev` and the start command to `npm start`.
+
+   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `SEED_DEMO=1`, `CORS_ORIGINS=https://sailboat-distro.github.io,https://www.sailboat-distro.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them).
 4. When Render asks for the `DATABASE_URL` environment variable, paste the Neon pooled connection string. Keep `SEED_DEMO=1` to get the demo artist.
 5. **Deploy**. When the deploy is live, open the service URL. `/api/health` should show `{"ok":true,"db":"up"}`.
 
@@ -99,13 +110,15 @@ Run it after a bulk import, after taking releases down, or on a schedule (Render
 
 ## Run locally
 
-Needs Node 20 or newer and a PostgreSQL database (Neon works; any Postgres 14+ works).
+Needs Node 22 or newer (`wav2flac` needs 22.12+) and a PostgreSQL database (Neon works; any Postgres 14+ works).
 
 ```bash
 cp .env.example .env     # then put your DATABASE_URL in .env
-npm install
+npm ci                   # or npm install
 npm run dev              # node --env-file=.env server/index.js
 ```
+
+`npm run build` is a no-op and exits 0 (the static site needs no build step). `npm start` runs `node server/index.js` on port `3000` by default (`PORT` changes it).
 
 Open <http://localhost:3000/>. Clean URLs work without a build step: `/plans/`, `/dashboard/`, `/dashboard/new/` and `/listen/?r=mara-vell-night-ferry`. `/plans` redirects to `/plans/`.
 
@@ -167,7 +180,7 @@ The wizard and the release page check these first for quick feedback, but the **
 | Label | $10 / month | 90% | Unlimited | Unlimited | Custom | Up to 5 artists on one account, priority review, 3 team seats, splits, smart links |
 | Label+ | $20 / month | 100% | Unlimited | Unlimited | Custom | Everything in Label, plus API access, faster payouts, playlist pitching help, dedicated support line |
 
-Change prices, limits or copy in `assets/js/config.js` (browser and server share the same file). `planMatrix[]` is the comparison table on `/plans/`. `teamSeats` and `fasterPayoutsNote` ("Payouts within 7 days") are placeholder business values Softmap can change there. Sample royalty reports are not recalculated by plan.
+Change prices, limits or copy in `assets/js/config.js` (browser and server share the same file). `planMatrix[]` is the comparison table on `/plans/`. `teamSeats` and `fasterPayoutsNote` ("Payouts within 7 days") are placeholder business values that the site owner can change there. Sample royalty reports are not recalculated by plan.
 
 ## Pages
 
@@ -200,7 +213,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 - After you submit a release in the wizard it goes to **in review**. On the release page, **Simulate review → go live** marks it live. Live releases can be taken down and relisted; drafts can be edited or deleted.
 - The public smart link page reads releases by slug from the database. Drafts are hidden. Releases in review show a pre-save page. Taken-down releases show a "no longer available" message.
 
-## What Softmap needs to do next
+## What the site owner needs to do next
 
 1. **Create the Neon project and the Render service** (steps above) with `DATABASE_URL`.
 2. **Check the plan values** in `assets/js/config.js`. Plan changes are not connected in the dashboard; users pick a plan at sign-up.
@@ -209,7 +222,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 5. **Connect payments and payouts** (checkout, provider, tax details) and store tax/payout details securely.
 6. **Add rate limiting and password reset / email verification** before any public launch; the demo has neither.
 7. **Update the legal pages** with the real company details and a lawyer's review before going live.
-8. **Replace demo contact details**: `hello@sailboat.demo`, the support email in `config.js`, and the demo wording on the smart link page if a real smart-link domain is used.
+8. **Replace demo contact details**: the support email in `config.js` (`hello@sailboat-distro.github.io`), and the demo wording on the smart link page if a real smart-link domain is used.
 
 ## Known demo limits
 
