@@ -19,7 +19,7 @@ module.exports = {
       "tracks": [
         "Night Ferry"
       ],
-      "labelLine": "℗ 2026 Mara Vell, under exclusive license to Softmap",
+      "labelLine": "℗ 2026 Mara Vell",
       "copyrightLine": "© 2026 Mara Vell. All rights reserved.",
       "audioName": "night-ferry-master.wav",
       "audioSize": 48234496,
@@ -81,7 +81,7 @@ module.exports = {
         "Borrowed Car"
       ],
       "labelLine": "℗ 2026 Mara Vell",
-      "copyrightLine": "© 2026 Mara Vell / Softmap Songs",
+      "copyrightLine": "© 2026 Mara Vell. All rights reserved.",
       "audioName": "salt-and-static-master.wav",
       "audioSize": 51773440,
       "coverDataUrl": "",

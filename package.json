@@ -2,9 +2,10 @@
   "name": "sailboat",
   "version": "1.1.0",
   "private": true,
-  "description": "Sailboat — music distribution site for Softmap. Node server with Neon Postgres, ready for Render.",
+  "description": "Sailboat — music distribution site for independent artists and labels. Node server with Neon Postgres, ready for Render.",
   "main": "server/index.js",
   "scripts": {
+    "build": "echo Sailboat is a static site with a Node API. No build step needed.",
     "start": "node server/index.js",
     "dev": "node --env-file=.env server/index.js",
     "archive": "node --env-file-if-exists=.env server/archive.js"
