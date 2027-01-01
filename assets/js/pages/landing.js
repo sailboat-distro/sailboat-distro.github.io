@@ -5,11 +5,15 @@
   await SB.init();
   UI.init({ active: "home" });
 
-  // Hero cover art
+  // Hero cover art (uses the current theme accent and repaints on theme change)
   const heroCover = document.getElementById("hero-cover");
-  if (heroCover) {
-    heroCover.innerHTML = UI.coverSVG({ title: "Night Ferry", cover: { pattern: "ferry", bg: "#0a0a0c", accent: "#e0362f" } });
+  function paintHeroCover() {
+    if (!heroCover) return;
+    const accent = (getComputedStyle(document.documentElement).getPropertyValue("--accent") || "").trim() || "#e0362f";
+    heroCover.innerHTML = UI.coverSVG({ title: "Night Ferry", cover: { pattern: "ferry", bg: "#0a0a0c", accent: accent } });
   }
+  paintHeroCover();
+  window.addEventListener("sb:theme", paintHeroCover);
 
   // Store grid
   const grid = document.getElementById("store-grid");

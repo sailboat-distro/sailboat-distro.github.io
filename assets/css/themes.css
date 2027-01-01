@@ -1,0 +1,146 @@
+/* Sailboat — color themes. Red (the Cyntron color theme) is the default.
+   Each theme swaps the accent tokens; light/dark still follows the device setting. */
+
+/* ------------------------------ light themes ------------------------------ */
+
+:root[data-theme="ember"] {
+  --accent: #e07b1f;
+  --accent-strong: #c96712;
+  --accent-ink: #9a4b0c;
+  --accent-soft: #fdf1e2;
+}
+:root[data-theme="ocean"] {
+  --accent: #1f6fe0;
+  --accent-strong: #1a5fc9;
+  --accent-ink: #15499a;
+  --accent-soft: #e7f0fd;
+}
+:root[data-theme="forest"] {
+  --accent: #1f9a5a;
+  --accent-strong: #19854c;
+  --accent-ink: #13663a;
+  --accent-soft: #e6f6ee;
+}
+:root[data-theme="grape"] {
+  --accent: #7a3fe0;
+  --accent-strong: #6a30c9;
+  --accent-ink: #56249e;
+  --accent-soft: #f0e9fd;
+}
+
+/* ------------------------------- dark themes ------------------------------ */
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="ember"] {
+    --accent: #ffa94d;
+    --accent-strong: #d9721a;
+    --accent-ink: #ffc27a;
+    --accent-soft: #2c1c0c;
+  }
+  :root[data-theme="ocean"] {
+    --accent: #5aa2ff;
+    --accent-strong: #2a74e0;
+    --accent-ink: #9cc4ff;
+    --accent-soft: #101b2d;
+  }
+  :root[data-theme="forest"] {
+    --accent: #4ed08b;
+    --accent-strong: #249c5f;
+    --accent-ink: #86e3ae;
+    --accent-soft: #0f2418;
+  }
+  :root[data-theme="grape"] {
+    --accent: #b18aff;
+    --accent-strong: #8a5ae0;
+    --accent-ink: #d0b8ff;
+    --accent-soft: #1d1430;
+  }
+}
+
+/* ------------------------- themed replacements ---------------------------- */
+/* A few rules in the base sheets use fixed red hex values. Point them at the
+   accent tokens so every theme colors the same parts. */
+
+.eyebrow::before {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.hero-copy .eyebrow::before {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.btn--red:hover {
+  background: color-mix(in srgb, var(--accent-strong) 86%, #000);
+  box-shadow: 0 14px 28px -14px color-mix(in srgb, var(--accent) 62%, transparent);
+}
+.step-icon rect { fill: var(--accent); }
+.cta-band h2 em,
+.plan-card--featured .plan-feats li::before {
+  color: color-mix(in srgb, var(--accent) 60%, #fff);
+}
+body { transition: background-color .45s var(--ease), color .45s var(--ease); }
+
+/* ---------------------------- theme picker UI ----------------------------- */
+
+.theme-opt[data-theme="red"] { --sw: #e0362f; }
+.theme-opt[data-theme="ember"] { --sw: #e07b1f; }
+.theme-opt[data-theme="ocean"] { --sw: #1f6fe0; }
+.theme-opt[data-theme="forest"] { --sw: #1f9a5a; }
+.theme-opt[data-theme="grape"] { --sw: #7a3fe0; }
+
+.theme-pick { position: relative; display: inline-flex; }
+.theme-btn {
+  width: 44px; height: 44px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: background-color .22s var(--ease), scale .3s var(--spring);
+}
+.theme-btn:hover { background: var(--cream); }
+.theme-btn:active { scale: .94; }
+.theme-btn-ring {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: conic-gradient(#e0362f 0 25%, #e07b1f 0 50%, #1f6fe0 0 75%, #1f9a5a 0);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--line-strong);
+  transition: transform .55s var(--spring), box-shadow .25s var(--ease);
+}
+.theme-btn:hover .theme-btn-ring { transform: rotate(120deg) scale(1.1); }
+.theme-btn[aria-expanded="true"] .theme-btn-ring { transform: rotate(180deg) scale(1.12); }
+.theme-menu {
+  position: absolute; top: calc(100% + 10px); right: 0; z-index: 90;
+  min-width: 158px; padding: 8px;
+  display: flex; flex-direction: column; gap: 2px;
+  background: var(--surface); border-radius: 18px;
+  box-shadow: var(--shadow-md), inset 0 0 0 1px var(--line);
+  opacity: 0; transform: translateY(-6px) scale(.96); transform-origin: top right;
+  pointer-events: none;
+  transition: opacity .2s var(--ease), transform .28s var(--spring);
+}
+.theme-pick.is-open .theme-menu { opacity: 1; transform: none; pointer-events: auto; }
+.theme-opt {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 12px; text-align: left;
+  font-size: 13.5px; font-weight: 500; letter-spacing: -.012em; color: var(--ink-2);
+  transition: background-color .2s var(--ease), color .2s var(--ease);
+}
+.theme-opt:hover { background: var(--cream); color: var(--ink); }
+.theme-opt.is-active { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.theme-swatch {
+  width: 16px; height: 16px; border-radius: 50%; flex: none;
+  background: var(--sw);
+  box-shadow: inset 0 0 0 1px #00000024, 0 1px 3px #00000026;
+  transition: transform .35s var(--spring), box-shadow .25s var(--ease);
+}
+.theme-opt:hover .theme-swatch { transform: scale(1.22); }
+.theme-opt.is-active .theme-swatch { box-shadow: inset 0 0 0 1px #00000024, 0 0 0 3px color-mix(in srgb, var(--sw) 30%, transparent); }
+.theme-opt.is-active::after {
+  content: "\2713"; margin-left: auto; padding-left: 10px;
+  font-family: var(--mono); font-size: 11px; color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  .theme-btn { width: 40px; height: 40px; }
+  .theme-menu { right: -48px; }
+}
+
+/* Dark mode: the picker uses elevated surfaces. */
+@media (prefers-color-scheme: dark) {
+  .theme-menu { background: var(--elevated); }
+  .theme-btn:hover { background: var(--surface-2); }
+}
