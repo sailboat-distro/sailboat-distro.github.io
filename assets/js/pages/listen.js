@@ -56,6 +56,18 @@
   if (upcoming) when = days + " day" + (days === 1 ? "" : "s") + " to go";
   else when = "Out now";
 
+  const presaveHtml = upcoming
+    ? '<div class="presave-box" id="presave-box">' +
+        '<div class="mono-label">Pre-save this release</div>' +
+        '<div class="presave-countdown" id="presave-countdown" aria-label="Time until release"><div class="cd-cell"><span class="cd-num">' + days + '</span><span class="cd-lbl">' + (days === 1 ? "day" : "days") + '</span></div></div>' +
+        '<form class="presave-form" id="presave-form" novalidate>' +
+          '<div class="field"><label class="label" for="presave-email">Email address</label><input class="input" id="presave-email" type="email" maxlength="254" placeholder="you@example.com" autocomplete="email" required></div>' +
+          '<button type="submit" class="btn btn--red" id="presave-btn">Pre-save</button>' +
+        '</form>' +
+        '<p class="hint" id="presave-msg" role="status">Get a reminder on release day. We only use your email for this release.</p>' +
+      '</div>'
+    : "";
+
   root.innerHTML =
     '<div class="sample-ribbon">Sample smart link · demo</div>' +
     '<div class="listen-card">' +
@@ -70,6 +82,7 @@
             : "Stream “" + UI.esc(rel.title) + "” now on your favourite store.") +
           (rel.explicit ? " Explicit lyrics." : "") +
         "</p>" +
+        presaveHtml +
         '<div class="listen-actions">' + headButtons + "</div>" +
         (restStores.length
           ? '<div class="listen-stores"><span class="mono-label">' + (upcoming ? "Or pre-save on" : "Or listen on") + " " + restStores.length + ' more stores</span><div class="store-btns">' + restButtons + "</div></div>"
@@ -96,4 +109,57 @@
       UI.toast("Demo: this would open " + btn.dataset.store + ". Store links go live after real delivery is connected.");
     });
   });
+
+  if (upcoming) {
+    const target = new Date(rel.releaseDate + "T00:00:00").getTime();
+    const cd = document.getElementById("presave-countdown");
+    function paintCountdown() {
+      if (!cd) return;
+      const left = target - Date.now();
+      if (!isFinite(target) || left <= 0) {
+        cd.innerHTML = '<div class="cd-cell"><span class="cd-num">Out now</span><span class="cd-lbl">release day</span></div>';
+        clearInterval(timer);
+        setTimeout(function () { location.reload(); }, 1500);
+        return;
+      }
+      const sec = Math.floor(left / 1000);
+      const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+      cd.innerHTML = [[d, d === 1 ? "day" : "days"], [h, h === 1 ? "hour" : "hours"], [m, m === 1 ? "minute" : "minutes"], [s, s === 1 ? "second" : "seconds"]]
+        .map(function (p) { return '<div class="cd-cell"><span class="cd-num">' + String(p[0]).padStart(2, "0") + '</span><span class="cd-lbl">' + p[1] + "</span></div>"; }).join("");
+    }
+    const timer = setInterval(paintCountdown, 1000);
+    paintCountdown();
+
+    const form = document.getElementById("presave-form");
+    if (form) {
+      form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        const input = document.getElementById("presave-email");
+        const btn = document.getElementById("presave-btn");
+        const msg = document.getElementById("presave-msg");
+        const email = (input.value || "").trim();
+        msg.classList.remove("error");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          msg.textContent = "Enter a valid email address.";
+          msg.classList.add("error");
+          input.focus();
+          return;
+        }
+        btn.disabled = true;
+        const res = await SB.api("POST", "public/presave", { slug: rel.slug, email: email });
+        btn.disabled = false;
+        if (!res.ok) {
+          msg.textContent = res.error || "Could not save your pre-save. Try again.";
+          msg.classList.add("error");
+          return;
+        }
+        input.disabled = true;
+        btn.textContent = "Pre-saved";
+        btn.disabled = true;
+        const n = Number(res.count) || 0;
+        msg.textContent = "You are on the list. " + n + " fan" + (n === 1 ? " has" : "s have") + " pre-saved this release.";
+        UI.toast("Pre-save saved.");
+      });
+    }
+  }
 })();
