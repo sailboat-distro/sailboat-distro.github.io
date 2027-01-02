@@ -73,10 +73,12 @@ const pool = new Pool({
 pool.on("error", function (err) { console.error("Postgres pool error:", err.message); });
 
 const Mail = require("./mail.js");
+const Email = require("./email.js");
 const Discord = require("./discord.js")({ pool: pool, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, siteUrl: SITE_URL });
-const Plans = require("./plans.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, mail: Mail, discord: Discord, siteUrl: SITE_URL });
+const Plans = require("./plans.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, mail: Mail, email: Email, discord: Discord, siteUrl: SITE_URL });
 const Billing = require("./billing.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, plans: Plans });
-const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL });
+const Rewards = require("./rewards.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, email: Email, siteUrl: SITE_URL });
+const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, expirePlans: Rewards.expireDuePlans, siteUrl: SITE_URL });
 const Presaves = require("./presaves.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser });
 const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL, todayISO: todayISO, plans: Plans });
 const Promo = require("./promo.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL });
@@ -186,6 +188,7 @@ function userFromRow(row) {
     payoutDetails: row.payout_details || "",
     bio: row.bio || "",
     isStaff: !!row.is_staff,
+    planExpiresAt: row.plan_expires_at ? (row.plan_expires_at instanceof Date ? row.plan_expires_at.toISOString() : String(row.plan_expires_at)) : "",
     createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at || "")
   };
 }
@@ -201,7 +204,13 @@ async function sessionUser(req) {
     "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()",
     [hashToken(token)]
   );
-  return r.rows[0] || null;
+  const row = r.rows[0] || null;
+  if (row && row.plan_expires_at && new Date(row.plan_expires_at).getTime() <= Date.now()) {
+    await Rewards.expireDuePlans(row.id);
+    const fresh = await pool.query("SELECT * FROM users WHERE id = $1", [row.id]);
+    return fresh.rows[0] || null;
+  }
+  return row;
 }
 
 function cookieFlags(req) {
@@ -348,16 +357,8 @@ async function handleSignup(req, res) {
       planRequest = reqRes.request || null;
     }
     await Discord.send("New account: " + name.slice(0, 80) + " (" + email + ")" + (paidPlan ? " — asked for the " + paidPlan.name + " plan" : "") + " — " + SITE_URL + (paidPlan ? "/admin/plans/" : "/admin/accounts/"));
-    if (paidPlan) {
-      await Mail.send({
-        to: email,
-        subject: "Your sailboat account and plan request",
-        text: "Hi " + name.slice(0, 80) + ",\n\n" +
-          "Your sailboat account is ready on the Free plan.\n" +
-          "You asked for the " + paidPlan.name + " plan ($" + paidPlan.price + "/mo). The sailboat team will activate it as soon as your payment is confirmed.\n\n" +
-          "You can log in and start your first release now.\n\nsailboat"
-      });
-    }
+    const welcome = Email.welcomeEmail({ siteUrl: SITE_URL, name: name.slice(0, 80) });
+    await Mail.send({ to: email, subject: welcome.subject, text: welcome.text, html: welcome.html });
     sendJson(res, 201, { user: userFromRow(r.rows[0]), planRequest: planRequest });
   } catch (e) {
     if (e.code === "23505") return fail(res, 409, "An account with that email already exists. Log in instead.");
@@ -372,9 +373,14 @@ async function handleLogin(req, res) {
   const password = String(body.data.password || "");
   if (!email || !password) return fail(res, 400, "Enter your email and password.");
   const r = await pool.query("SELECT * FROM users WHERE lower(email) = $1", [email]);
-  const row = r.rows[0];
+  let row = r.rows[0];
   if (!row) return fail(res, 401, "No account found with that email.");
   if (!verifyPassword(password, row.password_hash)) return fail(res, 401, "That password does not match.");
+  if (row.plan_expires_at && new Date(row.plan_expires_at).getTime() <= Date.now()) {
+    await Rewards.expireDuePlans(row.id);
+    const fresh = await pool.query("SELECT * FROM users WHERE id = $1", [row.id]);
+    row = fresh.rows[0] || row;
+  }
   await createSession(req, res, row.id);
   sendJson(res, 200, { user: userFromRow(row) });
 }
@@ -461,6 +467,7 @@ async function handleSaveRelease(req, res) {
     if (!doc.tracks.length) doc.tracks = [doc.title];
     const check = Rules.checkReleaseAllowed(CFG, user, doc, await userReleases(user.id));
     if (!check.ok) {
+      await Rewards.sendLimitNudge(userRow, check.errors);
       const message = check.errors.map(function (e) { return e.message; }).join(" ");
       return fail(res, 422, message, { errors: check.errors });
     }
@@ -918,6 +925,7 @@ async function handleApi(req, res, url) {
   if (await Promo.handle(req, res, p, method)) return;
   if (await Discord.handle(req, res, p, method)) return;
   if (await Billing.handle(req, res, p, method)) return;
+  if (await Rewards.handle(req, res, p, method)) return;
   if (await Admin.handle(req, res, p, method)) return;
   if (method === "GET" && p === "/api/public/release") return handlePublicRelease(req, res, url.searchParams);
   if (method === "GET" && p === "/api/public/catalogue") return handlePublicCatalogue(req, res, url.searchParams);

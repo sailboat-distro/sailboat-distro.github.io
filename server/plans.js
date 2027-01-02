@@ -14,6 +14,7 @@ module.exports = function createPlans(deps) {
   const sessionUser = deps.sessionUser;
   const userFromRow = deps.userFromRow;
   const mail = deps.mail;
+  const email = deps.email;
   const discord = deps.discord;
   const siteUrl = String(deps.siteUrl || CFG.siteUrl || "").replace(/\/$/, "");
 
@@ -43,6 +44,16 @@ module.exports = function createPlans(deps) {
     };
   }
 
+  async function sendRequestReceived(to, name, plan) {
+    if (!to || !email) return;
+    try {
+      const msg = email.planRequestReceivedEmail({ siteUrl: siteUrl, name: name || "there", plan: plan });
+      await mail.send({ to: to, subject: msg.subject, text: msg.text, html: msg.html });
+    } catch (e) {
+      console.error("[mail] plan request email failed: " + (e && e.message || e));
+    }
+  }
+
   // Creates a pending plan request for a paid plan. Used by signup and checkout.
   async function createRequest(userId, planId) {
     const plan = CFG.plans.find(function (p) { return p.id === planId; });
@@ -54,6 +65,11 @@ module.exports = function createPlans(deps) {
       "INSERT INTO plan_requests (id, user_id, plan, status) VALUES ($1, $2, $3, 'pending') RETURNING *",
       [id, userId, plan.id]
     );
+    try {
+      const u = await pool.query("SELECT name, email FROM users WHERE id = $1", [userId]);
+      const ur = u.rows[0];
+      if (ur) await sendRequestReceived(ur.email, ur.name, plan);
+    } catch (e) { console.error("[mail] plan request user lookup failed: " + (e && e.message || e)); }
     return { request: requestOut(r.rows[0]) };
   }
 
@@ -86,6 +102,7 @@ module.exports = function createPlans(deps) {
       "INSERT INTO plan_requests (id, user_id, plan, status, note) VALUES ($1, $2, $3, 'pending', $4) RETURNING *",
       [id, user.id, plan.id, note]
     );
+    await sendRequestReceived(user.email, user.name, plan);
     await discord.send("Plan request: " + (user.name || user.email || "artist") + " asked for the " + plan.name + " plan ($" + plan.price + "/mo) — " + siteUrl + "/admin/plans/");
     sendJson(res, 201, { request: requestOut(r.rows[0]) });
   }
@@ -146,15 +163,18 @@ module.exports = function createPlans(deps) {
       account_name: row.account_name, account_email: row.account_email, account_plan: user ? user.plan : row.account_plan
     }));
     if (row.account_email) {
-      await mail.send({
-        to: row.account_email,
-        subject: want === "approved" ? "Your sailboat plan is active: " + plan.name : "Your sailboat plan request",
-        text: "Hi " + (row.account_name || "there") + ",\n\n" +
-          (want === "approved"
-            ? "Your payment for the " + plan.name + " plan ($" + plan.price + "/mo) was confirmed and your plan is active now.\nYou keep " + plan.keep + "% of your royalties. " + plan.short + ".\n\n"
-            : "Your request for the " + plan.name + " plan was not activated. Reply to this email if you have questions about payment.\n\n") +
-          "See your plan on the profile page in your sailboat dashboard.\n\nsailboat"
-      });
+      if (want === "approved" && email) {
+        const msg = email.planApprovedEmail({ siteUrl: siteUrl, name: row.account_name || "there", plan: plan });
+        await mail.send({ to: row.account_email, subject: msg.subject, text: msg.text, html: msg.html });
+      } else if (want !== "approved") {
+        await mail.send({
+          to: row.account_email,
+          subject: "Your sailboat plan request",
+          text: "Hi " + (row.account_name || "there") + ",\n\n" +
+            "Your request for the " + plan.name + " plan was not activated. Reply to this email if you have questions about payment.\n\n" +
+            "See your plan on the profile page in your sailboat dashboard.\n\nsailboat"
+        });
+      }
     }
     sendJson(res, 200, { ok: true, request: out, user: user });
   }

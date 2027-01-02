@@ -163,3 +163,27 @@ CREATE TABLE IF NOT EXISTS plan_requests (
 );
 CREATE INDEX IF NOT EXISTS plan_requests_created_idx ON plan_requests(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS plan_requests_user_idx ON plan_requests(user_id, created_at DESC);
+
+-- Plan expiry, the earlier plan to return to, and the last upgrade nudge.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_expires_at timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_base_plan text NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS nudge_sent_at timestamptz;
+
+-- Account rewards: free plan upgrade, bonus month or discount code.
+CREATE TABLE IF NOT EXISTS account_rewards (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type text NOT NULL,
+  plan text NOT NULL DEFAULT '',
+  base_plan text NOT NULL DEFAULT '',
+  expires_at timestamptz,
+  discount_code text NOT NULL DEFAULT '',
+  note text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expired_at timestamptz,
+  created_by text NOT NULL DEFAULT '',
+  created_by_email text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS account_rewards_user_idx ON account_rewards(user_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS account_rewards_active_idx ON account_rewards(status, expires_at);

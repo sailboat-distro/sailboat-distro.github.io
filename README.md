@@ -15,11 +15,13 @@ The front end sets the API base in `assets/js/config.js`: every host (including 
 | --- | --- |
 | `server/index.js` | Node HTTP server: static files, redirects for clean URLs, API routes, cookie sessions, password hashing (`scrypt`), server-side plan rules and payout checks. Listens on `PORT` (default `3000`). |
 | `server/db.js`-style boot in `server/index.js` | Connects to `DATABASE_URL` with `pg` (SSL on for remote hosts), runs `server/schema.sql` on every boot, then removes any leftover sample rows from older builds. |
-| `server/schema.sql` | Tables: `users` (with `is_staff`, `payout_details`), `sessions`, `releases`, `payouts`, `payments`, `plan_requests`, `release_admin`, `release_store_delivery`, `admin_history` (with `payout_id`), `release_earnings`, `presaves` (safe to run again). |
+| `server/schema.sql` | Tables: `users` (with `is_staff`, `payout_details`, `plan_expires_at`, `plan_base_plan`, `nudge_sent_at`), `sessions`, `releases`, `payouts`, `payments`, `plan_requests`, `account_rewards`, `release_admin`, `release_store_delivery`, `admin_history` (with `payout_id`), `release_earnings`, `presaves` (safe to run again). |
 | `server/plans.js` | Plan requests: artist upgrade requests, staff queue and activation (`/admin/plans/`). |
 | `server/finance.js` | Payout requests and balances from monthly `release_earnings`, plus staff payout and earnings routes. |
 | `server/presaves.js` | Smart link pre-saves: public email save and owner pre-save count. |
-| `server/mail.js` | Small SMTP client (no dependencies) for release and payout emails. Skips and logs when SMTP env vars are missing. Never throws. |
+| `server/mail.js` | Mail sender. Sends with the Resend HTTPS API when `RESEND_API_KEY` is set, else falls back to the small SMTP client. Skips and logs when no transport is set. Never throws. |
+| `server/email.js` | Shared branded HTML email layout (white, ink black, red accent, `sailboat` logo text, plain-text fallback, one main button, support footer) and builders for welcome, plan limit nudge, plan request, plan approved and reward emails. |
+| `server/rewards.js` | Account rewards: free plan upgrade, bonus month or discount code. Handles plan expiry (drops back to the earlier plan), the 7-day plan limit nudge and staff reward routes. |
 | `assets/js/media-check.js` | Browser checks for cover art and WAV/FLAC/MP3 audio files in the release wizard. |
 | `assets/css/features.css` | Styles for pre-save countdown, media checks, payout and finance admin. |
 | `server/storage.js` | One storage module for masters and covers: Neon Object Storage (S3-compatible) when `NEON_STORAGE_*` is set, local disk (`server/.data/storage`) in dev. Presigned PUT/GET, put/get/delete/stat. |
@@ -48,11 +50,12 @@ The front end sets the API base in `assets/js/config.js`: every host (including 
 | `NEON_STORAGE_REGION` | no | S3 region, default `us-east-1`. |
 | `NEON_STORAGE_PUBLIC_URL` | no | Public base URL for the `covers/` prefix (CDN or public bucket). If unset, covers are served through `GET /api/files/cover?key=`. |
 | `STORAGE_DIR` | no | Local disk fallback folder, default `server/.data/storage`. Used when `NEON_STORAGE_*` is empty. |
-| `SMTP_HOST` | for email | SMTP server host. If `SMTP_HOST`, `SMTP_USER` or `SMTP_PASS` is missing, email is skipped and logged. |
+| `RESEND_API_KEY` | for email | Resend API key. When set, all email sends through the Resend HTTPS API. Leave empty to use SMTP instead. |
+| `MAIL_FROM` | no | Sender address for Resend and SMTP. Default and recommended value: `hello@sailboat.us.ci`. |
+| `SMTP_HOST` | no | SMTP server host, used only when `RESEND_API_KEY` is empty. If `SMTP_HOST`, `SMTP_USER` or `SMTP_PASS` is missing, email is skipped and logged. |
 | `SMTP_PORT` | no | SMTP port. Default `587` (STARTTLS). Port `465` uses TLS. |
-| `SMTP_USER` | for email | SMTP login name. |
-| `SMTP_PASS` | for email | SMTP password or API key. |
-| `MAIL_FROM` | no | Sender address. Default `hello@sailboat.us.ci`. |
+| `SMTP_USER` | no | SMTP login name. |
+| `SMTP_PASS` | no | SMTP password or API key. |
 
 Copy `.env.example` to `.env` for local development. `.env` is ignored by git.
 
@@ -71,7 +74,7 @@ Copy `.env.example` to `.env` for local development. `.env` is ignored by git.
 
    The repo has a `package-lock.json`, a `build` script that is a no-op (exit 0) and a `start` script (`node server/index.js`). So `npm install --omit=dev`, `npm ci`, `npm run build` and `npm start` all succeed. If the Render service already exists, open **Settings → Build & Deploy** and set the build command to `npm install --omit=dev` and the start command to `npm start`.
 
-   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `CORS_ORIGINS=https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io,https://cyntron-records.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them). For email notices add `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and optionally `SMTP_PORT` (default `587`) and `MAIL_FROM` (default `hello@sailboat.us.ci`). Without them, mail is skipped and logged and requests still work. For the Cyntron Records label ops ingest add `INGEST_API_KEY` (a long random string); the label ops site must send the same value in the `X-API-Key` header.
+   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `CORS_ORIGINS=https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io,https://cyntron-records.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them). For email notices add `RESEND_API_KEY` and set `MAIL_FROM=hello@sailboat.us.ci`. Without `RESEND_API_KEY`, the server uses `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and optional `SMTP_PORT` (default `587`) as a fallback. With neither set, mail is skipped and logged and requests still work. For the Cyntron Records label ops ingest add `INGEST_API_KEY` (a long random string); the label ops site must send the same value in the `X-API-Key` header.
 4. When Render asks for the `DATABASE_URL` environment variable, paste the Neon pooled connection string. Remove the old `SEED_DEMO` variable if it is still set.
 5. **Deploy**. When the deploy is live, open the service URL. `/api/health` should show `{"ok":true,"db":"up"}`.
 
@@ -173,8 +176,10 @@ JSON over the same origin (local dev) or the Render URL (Pages). The session coo
 | `GET /api/admin/earnings` | Staff only: releases with IDs and all monthly `release_earnings` rows. |
 | `POST /api/admin/earnings` | Staff only: `{ releaseId, month, amount }`. Saves or replaces one monthly artist earning figure and logs it in release history. |
 | `POST /api/admin/earnings/import` | Staff only: `{ csv }` with rows `release_id,month,amount`. Returns `{ imported, skipped, errors }`. |
-| `GET /api/admin/accounts` | Staff only: every account with plan, artist count, release count, joined date and staff flag. |
+| `GET /api/admin/accounts` | Staff only: every account with plan, artist count, release count, joined date, staff flag, plan expiry and active reward. |
 | `POST /api/admin/accounts/:id/staff` | Staff only: `{ isStaff }` to turn staff access on or off. Staff cannot remove their own access (`409`). |
+| `POST /api/admin/accounts/:id/reward` | Staff only: grant a reward and email the artist. `{ type: "free_upgrade", plan, months, note }` sets a paid plan for 1–24 months and stores the earlier plan; `{ type: "bonus_month", note }` adds one month to the current paid plan; `{ type: "discount", code, plan, note }` stores a discount code text. On expiry the account drops back to the earlier plan (Free if none). |
+| `POST /api/admin/accounts/:id/upgrade-offer` | Staff only: send the upgrade nudge email by hand to one account, with the next plan up and a button to `/dashboard/profile/`. |
 | `GET /api/admin/settings` | Staff only: `{ discordWebhook, messageMode, customMessage, configured, siteUrl }`. |
 | `POST /api/admin/settings` | Staff only: `{ discordWebhook, messageMode, customMessage }`. `messageMode` is `default` (built-in alerts) or `custom` (posts `customMessage` instead). Saves or clears the Discord webhook URL. |
 | `POST /api/admin/discord/test` | Staff only: sends a test message to the saved (or supplied) webhook, using the saved or supplied `messageMode` and `customMessage`. `502` if Discord rejects it. |
@@ -244,7 +249,10 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 - Release lifecycle: **draft → in review → approved → live**, with **changes requested** (the artist sees the staff note, edits and resubmits) and **taken down** (artist can relist; relist goes back to in review for staff). Staff set statuses on `/admin/release/`; each change is saved in history and emails/notifies the artist. Artists cannot approve their own releases.
 - Store delivery is manual: staff deliver in the store dashboard and set per-store status on `/admin/release/`. The site does not claim automatic delivery.
 - The public smart link page reads releases by slug from the database. Drafts, releases in review and releases with changes requested are hidden. Releases in review with a future date show a pre-save page with an email form and countdown. Taken-down releases show a "no longer available" message.
-- Email notices are sent for release submitted, approved, live, changes requested, takedown and relist, for plan activation, signup, and for a paid payout. They are plain text and use the SMTP variables above. With no SMTP variables, the server logs `[mail] skipped` and continues normally.
+- Email notices are sent for release submitted, approved, live, changes requested, takedown and relist, for plan requests and plan activation, for signup (welcome email), for a paid payout, for plan limit nudges and for staff account rewards. Resend sends them when `RESEND_API_KEY` is set; SMTP is the fallback. With neither set, the server logs `[mail] skipped` and continues normally.
+- New account emails use the shared branded layout in `server/email.js` (white, ink black, red accent, `sailboat` logo text, plain-text fallback, one main button, footer with `hello@sailboat.us.ci` and a reason line). Every link uses `SITE_URL`.
+- Plan limit nudge: when a Free or Basic artist hits the track or release limit on submit, the server sends one nudge email that names the limit, shows the next plan up with its price and what it adds, and links to `/dashboard/profile/`. It sends at most one nudge per account in 7 days. A manual **Send upgrade offer** button on `/admin/accounts/` sends the same email to one artist by hand.
+- Account rewards on `/admin/accounts/`: **Grant reward** can give a free plan upgrade for 1 month, 3 months, 6 months or 1 year, a bonus month on the current paid plan, or a discount code text for the next plan. The account row shows the reward and its end date. The artist gets an email with a dashboard button. When the gift ends, the account drops back to the plan it had before the gift (Free if none).
 - Discord alerts are sent from the staff webhook set at `/admin/`. Alerts cover release submitted/approved/live/changes requested, plan requests, payout requests, new account signup and new promo requests. In the default state each alert posts its built-in message. In the custom message state every alert posts the staff custom message instead (up to 1000 characters). With no webhook, the server logs `[discord] skipped` and requests continue normally.
 - Promo requests are saved from the release page (Request promo) and managed on `/admin/promo/`. New requests email every staff account and send a Discord alert.
 
@@ -257,7 +265,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 5. **Connect payments and payouts** (checkout, provider, tax details) and store tax/payout details securely. Until real sales reports arrive, enter monthly artist earnings by hand or CSV on `/admin/earnings/`; balances and payout checks use those figures.
 6. **Add `https://sailboat.us.ci` to `CORS_ORIGINS`** (and `SITE_URL=https://sailboat.us.ci`) on Render, and add a Neon storage bucket CORS rule for `https://sailboat.us.ci` so browser uploads work on the custom domain.
 7. **Set the Discord webhook** at `/admin/` so staff alerts send, then press **Send test message**.
-8. **Set SMTP variables on Render** (`SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`, optional `SMTP_PORT` and `MAIL_FROM`) so release and payout notices send. Without them, email is skipped and logged.
+8. **Set email on Render**: add `RESEND_API_KEY` and set `MAIL_FROM=hello@sailboat.us.ci` so notices, welcome emails, plan nudges and reward emails send. The sender domain must be verified in Resend. Without `RESEND_API_KEY`, add the `SMTP_*` variables as a fallback. With neither, email is skipped and logged.
 9. **Add rate limiting and password reset / email verification** before public launch; the site has neither yet.
 10. **Update the legal pages** with the real company details and a lawyer's review before going live.
 11. **Check contact details**: the support email is `hello@sailboat.us.ci` in `config.js` and `MAIL_FROM`.
@@ -269,9 +277,9 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 - **Plan payments** are confirmed by staff; no card is charged on the site. Staff activate plans on `/admin/plans/`.
 - **Monthly earnings** are entered by staff (form or CSV); they are not pulled from store reports. Stream counts are not shown.
 - **Payouts** are requests that staff mark `paid` or `rejected` on `/admin/payouts/`; no payment provider sends money automatically.
-- **Email and Discord** need `SMTP_*` and a saved Discord webhook. Without them, messages are logged and skipped.
+- **Email and Discord** need `RESEND_API_KEY` (or `SMTP_*` as a fallback) and a saved Discord webhook. Without them, messages are logged and skipped.
 - **Uploads** need `NEON_STORAGE_*` on Render; without them files go to temporary disk and are lost on redeploy.
 - **Plan features that exist only as data:** multiple artist profiles, team seats, playlist pitching help and the dedicated support line. The API uses the same session cookie as the site; `/docs/api/` documents every endpoint.
 - **No password reset or email verification yet.** Passwords use `scrypt`; session tokens are stored hashed.
-- SMTP mail sends plain text with no retries; if mail fails, the request still succeeds and the server logs `[mail] failed`.
+- Email sends have no retries; if mail fails, the request still succeeds and the server logs `[mail] failed`.
 - Staff access is `users.is_staff`. All copy, store names and plan text are written fresh for Sailboat.

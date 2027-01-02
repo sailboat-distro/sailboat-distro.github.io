@@ -11,6 +11,7 @@ module.exports = function createAdmin(deps) {
   const sessionUser = deps.sessionUser;
   const mail = deps.mail;
   const discord = deps.discord;
+  const expirePlans = deps.expirePlans || function () { return Promise.resolve(0); };
   const siteUrl = String(deps.siteUrl || CFG.siteUrl || "").replace(/\/$/, "");
 
 // Real release lifecycle: draft -> in_review -> approved / changes_requested -> live -> takedown.
@@ -255,9 +256,11 @@ async function handleAdminReleaseNotes(req, res, id) {
 async function handleAdminAccounts(req, res) {
   const actor = await staffUser(req);
   if (!actor) return fail(res, 403, "Staff only.");
-  const [users, rels] = await Promise.all([
-    pool.query("SELECT id, name, email, plan, is_staff, created_at FROM users ORDER BY created_at DESC, id DESC"),
-    pool.query("SELECT user_id, data FROM releases")
+  await expirePlans();
+  const [users, rels, rewards] = await Promise.all([
+    pool.query("SELECT id, name, email, plan, is_staff, created_at, plan_expires_at FROM users ORDER BY created_at DESC, id DESC"),
+    pool.query("SELECT user_id, data FROM releases"),
+    pool.query("SELECT * FROM account_rewards WHERE status = 'active' ORDER BY created_at DESC, id DESC")
   ]);
   const byUser = {};
   rels.rows.forEach(function (row) {
@@ -266,12 +269,22 @@ async function handleAdminAccounts(req, res) {
     const artist = String((row.data && row.data.artist) || "").trim();
     if (artist) byUser[row.user_id].artists[artist.toLowerCase()] = true;
   });
+  const rewardByUser = {};
+  rewards.rows.forEach(function (r) {
+    if (rewardByUser[r.user_id]) return;
+    const plan = CFG.plans.find(function (p) { return p.id === r.plan; });
+    rewardByUser[r.user_id] = {
+      id: r.id, type: r.type, plan: r.plan || "", planName: plan ? plan.name : (r.plan || ""),
+      expiresAt: isoOrEmpty(r.expires_at), code: r.discount_code || "", note: r.note || "", createdAt: isoOrEmpty(r.created_at)
+    };
+  });
   sendJson(res, 200, {
     accounts: users.rows.map(function (u) {
       const agg = byUser[u.id] || { releases: 0, artists: {} };
       return {
         id: u.id, name: u.name, email: u.email, plan: u.plan, isStaff: !!u.is_staff,
-        joinedAt: isoOrEmpty(u.created_at), releaseCount: agg.releases, artistCount: Object.keys(agg.artists).length
+        joinedAt: isoOrEmpty(u.created_at), releaseCount: agg.releases, artistCount: Object.keys(agg.artists).length,
+        planExpiresAt: isoOrEmpty(u.plan_expires_at), reward: rewardByUser[u.id] || null
       };
     })
   });

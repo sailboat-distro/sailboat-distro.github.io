@@ -1,43 +1,65 @@
-/* Sailboat — simple SMTP mailer. No dependencies.
- * Env vars: SMTP_HOST, SMTP_PORT (default 587), SMTP_USER, SMTP_PASS, MAIL_FROM.
- * When the vars are missing, mail is skipped and logged. Mail never throws.
+/* Sailboat — mail sender.
+ * Preferred transport: Resend HTTPS API (RESEND_API_KEY).
+ * Fallback transport: tiny SMTP client (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS).
+ * Sender address: MAIL_FROM (default hello@sailboat.us.ci).
+ * When no transport is configured, mail is skipped and logged. Mail never throws.
  */
 "use strict";
 const net = require("net");
 const tls = require("tls");
 
 const DEFAULT_FROM = "hello@sailboat.us.ci";
+const RESEND_URL = "https://api.resend.com/emails";
 
 function config() {
+  const resendKey = String(process.env.RESEND_API_KEY || "").trim();
   const host = String(process.env.SMTP_HOST || "").trim();
   const port = Number(process.env.SMTP_PORT) || 587;
   const user = String(process.env.SMTP_USER || "").trim();
   const pass = String(process.env.SMTP_PASS || "");
   const from = String(process.env.MAIL_FROM || "").trim() || DEFAULT_FROM;
-  return { host: host, port: port, user: user, pass: pass, from: from, ready: !!(host && user && pass) };
+  const smtpReady = !!(host && user && pass);
+  return { resendKey: resendKey, host: host, port: port, user: user, pass: pass, from: from, smtpReady: smtpReady, ready: !!(resendKey || smtpReady) };
 }
 
 function cleanLine(s) { return String(s == null ? "" : s).replace(/[\r\n]+/g, " ").trim(); }
 
-function buildMessage(from, to, subject, text) {
+function buildMessage(from, to, subject, text, html) {
   const date = new Date().toUTCString();
-  const body = String(text || "").replace(/\r\n/g, "\n").replace(/\n/g, "\r\n");
-  const stuffed = body.split("\r\n").map(function (line) { return line.charAt(0) === "." ? "." + line : line; }).join("\r\n");
-  return [
+  const headers = [
     "From: " + cleanLine(from),
     "To: " + cleanLine(to),
     "Subject: " + cleanLine(subject),
     "Date: " + date,
-    "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=utf-8",
-    "Content-Transfer-Encoding: 8bit",
-    "",
-    stuffed
-  ].join("\r\n");
+    "MIME-Version: 1.0"
+  ];
+  let body;
+  if (html) {
+    const boundary = "sb_" + Date.now().toString(36) + Math.random().toString(36).slice(2);
+    headers.push('Content-Type: multipart/alternative; boundary="' + boundary + '"');
+    body = [
+      "--" + boundary,
+      "Content-Type: text/plain; charset=utf-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      String(text || "").replace(/\r\n/g, "\n"),
+      "--" + boundary,
+      "Content-Type: text/html; charset=utf-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      String(html).replace(/\r\n/g, "\n"),
+      "--" + boundary + "--"
+    ].join("\r\n");
+  } else {
+    headers.push("Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: 8bit");
+    body = String(text || "").replace(/\r\n/g, "\n");
+  }
+  const raw = (headers.join("\r\n") + "\r\n\r\n" + body).replace(/\r\n/g, "\n").replace(/\n/g, "\r\n");
+  return raw.split("\r\n").map(function (line) { return line.charAt(0) === "." ? "." + line : line; }).join("\r\n");
 }
 
 // One SMTP session. Resolves on success, rejects on any error or timeout.
-function smtpSend(cfg, to, subject, text) {
+function smtpSend(cfg, to, subject, text, html) {
   return new Promise(function (resolve, reject) {
     let socket = null;
     let settled = false;
@@ -125,7 +147,7 @@ function smtpSend(cfg, to, subject, text) {
       await cmd("MAIL FROM:<" + cleanLine(cfg.from) + ">", [250]);
       await cmd("RCPT TO:<" + cleanLine(to) + ">", [250, 251]);
       await cmd("DATA", [354]);
-      socket.write(buildMessage(cfg.from, to, subject, text) + "\r\n.\r\n");
+      socket.write(buildMessage(cfg.from, to, subject, text, html) + "\r\n.\r\n");
       await cmd(null, [250]);
       try { await cmd("QUIT", [221]); } catch (e) { /* message was accepted */ }
       finish();
@@ -134,27 +156,51 @@ function smtpSend(cfg, to, subject, text) {
   });
 }
 
+// Resend HTTPS API. Resolves on success, rejects on any error or timeout.
+async function resendSend(cfg, to, subject, text, html) {
+  const payload = { from: cfg.from, to: [to], subject: subject };
+  if (text) payload.text = text;
+  if (html) payload.html = html;
+  let signal;
+  try { if (typeof AbortSignal !== "undefined" && AbortSignal.timeout) signal = AbortSignal.timeout(15000); } catch (e) { /* ignore */ }
+  const res = await fetch(RESEND_URL, {
+    method: "POST",
+    headers: { "Authorization": "Bearer " + cfg.resendKey, "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: signal
+  });
+  const raw = await res.text();
+  if (!res.ok) throw new Error("Resend error " + res.status + ": " + raw.slice(0, 300));
+  return raw;
+}
+
 async function send(options) {
   const cfg = config();
   const to = cleanLine(options && options.to);
   const subject = cleanLine(options && options.subject);
   const text = String((options && options.text) || "");
+  const html = String((options && options.html) || "");
   if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
     console.log("[mail] skipped (no valid recipient): " + subject);
     return { ok: false, skipped: true };
   }
   if (!cfg.ready) {
-    console.log("[mail] skipped (SMTP is not configured): " + subject + " -> " + to);
+    console.log("[mail] skipped (no mail transport is configured): " + subject + " -> " + to);
     return { ok: false, skipped: true };
   }
   try {
-    await smtpSend(cfg, to, subject, text);
-    console.log("[mail] sent: " + subject + " -> " + to);
-    return { ok: true };
+    if (cfg.resendKey) {
+      await resendSend(cfg, to, subject, text, html);
+      console.log("[mail] sent via Resend: " + subject + " -> " + to);
+      return { ok: true, via: "resend" };
+    }
+    await smtpSend(cfg, to, subject, text, html);
+    console.log("[mail] sent via SMTP: " + subject + " -> " + to);
+    return { ok: true, via: "smtp" };
   } catch (e) {
     console.error("[mail] failed: " + subject + " -> " + to + ": " + (e && e.message || e));
     return { ok: false, error: String(e && e.message || e) };
   }
 }
 
-module.exports = { send: send, config: config, DEFAULT_FROM: DEFAULT_FROM };
+module.exports = { send: send, config: config, buildMessage: buildMessage, DEFAULT_FROM: DEFAULT_FROM };
