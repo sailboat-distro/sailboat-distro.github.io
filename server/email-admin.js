@@ -2,7 +2,7 @@
  * Staff routes:
  *   GET  /api/admin/email          mail status, accounts, plans, templates, log
  *   POST /api/admin/email/preview  render a custom email or a template preview
- *   POST /api/admin/email/send     send a custom email or a template to accounts
+ *   POST /api/admin/email/send     send a custom email or a template to accounts or plain email addresses
  *   POST /api/admin/email/test     send only to the signed-in staff account
  * Mail always goes through the shared mail path (mail.send). Custom message bodies
  * are plain text: line breaks only, never HTML. Every send writes one email_log row.
@@ -21,7 +21,7 @@ module.exports = function createEmailAdmin(deps) {
   const email = deps.email;
   const siteUrl = String(deps.siteUrl || CFG.siteUrl || "https://sailboat.us.ci").replace(/\/+$/, "");
 
-  const MAX_RECIPIENTS = 5000;
+  const MAX_RECIPIENTS = 500;
   const LOG_LIMIT = 100;
   const SAMPLE_NAME = "Maya Chen";
   const SAMPLE_UNTIL = "2 February 2027";
@@ -233,7 +233,29 @@ module.exports = function createEmailAdmin(deps) {
       const r = await pool.query("SELECT id, name, email, plan FROM users WHERE plan = $1 ORDER BY created_at ASC, id ASC", [planId]);
       return { recipients: r.rows, label: "plan " + planId };
     }
+    if (mode === "emails") {
+      const tokens = parseAddressList(d && d.emails);
+      const seen = {};
+      const recipients = [];
+      tokens.forEach(function (addr) {
+        const key = addr.toLowerCase();
+        if (!validEmail(addr) || seen[key]) return;
+        seen[key] = true;
+        recipients.push({ email: addr });
+      });
+      if (!recipients.length) return { error: "Enter at least one valid email address." };
+      return { recipients: recipients, label: "listed email addresses" };
+    }
     return { error: "Choose who to send to." };
+  }
+
+  // Splits a plain address list on commas, spaces, semicolons or new lines.
+  // Accepts a string or an array of strings. Keeps valid addresses only.
+  function parseAddressList(input) {
+    let raw = "";
+    if (Array.isArray(input)) raw = input.map(function (x) { return String(x == null ? "" : x); }).join("\n");
+    else raw = String(input == null ? "" : input);
+    return raw.split(/[\s,;]+/).map(function (s) { return s.trim(); }).filter(function (s) { return !!s; });
   }
 
   function uniqueEmails(recipients) {
@@ -348,7 +370,7 @@ module.exports = function createEmailAdmin(deps) {
     const who = await resolveRecipients(d);
     if (who.error) return fail(res, 400, who.error);
     const emails = uniqueEmails(who.recipients);
-    if (!emails.length) return fail(res, 400, "No recipients match this choice. Choose at least one account.");
+    if (!emails.length) return fail(res, 400, "No recipients match this choice. Choose at least one account or email address.");
     if (emails.length > MAX_RECIPIENTS) return fail(res, 400, "Too many recipients (" + emails.length + "). The limit is " + MAX_RECIPIENTS + ".");
     const result = await sendAndLog(actor, message, emails, false);
     sendJson(res, 200, Object.assign({ ok: true, mode: message.mode, template: message.template || "", subject: message.subject }, result));

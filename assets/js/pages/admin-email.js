@@ -20,6 +20,7 @@
     accountId: "",
     accountQuery: "",
     plan: "",
+    emailsText: "",
     subject: "",
     preheader: "",
     body: "",
@@ -46,10 +47,28 @@
       return (String(a.name || "") + " " + String(a.email || "")).toLowerCase().indexOf(q) !== -1;
     });
   }
+  // Splits a plain address list typed or pasted by staff. Keeps valid addresses
+  // only, drops empty entries and duplicates, and reports invalid entries.
+  function parseEmailList(text) {
+    const tokens = String(text || "").split(/[\s,;]+/).map(function (s) { return s.trim(); }).filter(function (s) { return !!s; });
+    const seen = {};
+    const valid = [];
+    const invalid = [];
+    let duplicates = 0;
+    tokens.forEach(function (t) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)) { invalid.push(t); return; }
+      const key = t.toLowerCase();
+      if (seen[key]) { duplicates++; return; }
+      seen[key] = true;
+      valid.push(t);
+    });
+    return { valid: valid, invalid: invalid, duplicates: duplicates };
+  }
   function recipientCount() {
     if (state.recipientMode === "one") return accountById(state.accountId) ? 1 : 0;
     if (state.recipientMode === "all") return state.accounts.length;
     if (state.recipientMode === "plan") return state.accounts.filter(function (a) { return a.plan === state.plan; }).length;
+    if (state.recipientMode === "emails") return parseEmailList(state.emailsText).valid.length;
     return 0;
   }
   function composePayload() {
@@ -63,10 +82,16 @@
     };
   }
   function recipientPayload() {
-    return { recipientMode: state.recipientMode, accountId: state.accountId, plan: state.plan };
+    return {
+      recipientMode: state.recipientMode,
+      accountId: state.accountId,
+      plan: state.plan,
+      emails: state.recipientMode === "emails" ? parseEmailList(state.emailsText).valid : []
+    };
   }
   function readCompose() {
     const val = function (id) { const el = root.querySelector(id); return el ? el.value : ""; };
+    state.emailsText = val("#mail-emails");
     state.subject = val("#mail-subject");
     state.preheader = val("#mail-preheader");
     state.body = val("#mail-body");
@@ -165,9 +190,41 @@
       const n = state.accounts.length;
       return n ? n + (n === 1 ? " recipient" : " recipients") + ": all accounts" : "No accounts yet.";
     }
+    if (state.recipientMode === "emails") {
+      const n = parseEmailList(state.emailsText).valid.length;
+      return n ? n + (n === 1 ? " recipient" : " recipients") + ": typed email addresses" : "No valid email addresses yet.";
+    }
     const n = state.accounts.filter(function (a) { return a.plan === state.plan; }).length;
     const name = state.plan ? planName(state.plan) : "";
     return n ? n + (n === 1 ? " recipient" : " recipients") + " on the " + name + " plan" : "No accounts on the " + (name || "chosen") + " plan.";
+  }
+
+  function renderEmailList() {
+    const host = root.querySelector("#mail-email-feedback");
+    const summary = root.querySelector("#mail-recip-summary");
+    if (summary) summary.textContent = recipientSummaryText();
+    updateComposeButtons();
+    if (!host) return;
+    const parsed = parseEmailList(state.emailsText);
+    if (!parsed.valid.length && !parsed.invalid.length) {
+      host.innerHTML = '<p class="hint mail-email-empty">Type or paste addresses. Separate them with commas, spaces or new lines. Any valid address works, with or without a Sailboat account.</p>';
+      return;
+    }
+    let html = "";
+    if (parsed.valid.length) {
+      html += '<div class="mail-email-clean"><div class="mono-label">Clean list · ' + UI.esc(String(parsed.valid.length)) + (parsed.valid.length === 1 ? " address" : " addresses") + '</div>' +
+        '<div class="mail-email-chips">' + parsed.valid.map(function (a) { return '<span class="mail-email-chip">' + UI.esc(a) + "</span>"; }).join("") + "</div></div>";
+    } else {
+      html += '<p class="hint mail-email-empty">No valid address yet. Fix the entries below.</p>';
+    }
+    if (parsed.invalid.length) {
+      html += '<div class="mail-email-bad-wrap"><div class="mono-label">Not valid · fix or remove</div>' +
+        '<div class="mail-email-bad-list">' + parsed.invalid.map(function (a) { return '<span class="mail-email-bad">' + UI.esc(a) + "</span>"; }).join("") + "</div></div>";
+    }
+    if (parsed.duplicates) {
+      html += '<p class="hint">' + UI.esc(String(parsed.duplicates)) + " duplicate" + (parsed.duplicates === 1 ? "" : "s") + " dropped.</p>";
+    }
+    host.innerHTML = html;
   }
 
   function fitFrame(frame) {
@@ -367,7 +424,7 @@
     if (err) { showComposeError(err); return; }
     const count = recipientCount();
     if (!count) {
-      showComposeError(state.recipientMode === "one" ? "Choose an account." : "No accounts match this choice.");
+      showComposeError(state.recipientMode === "one" ? "Choose an account." : (state.recipientMode === "emails" ? "Enter at least one valid email address." : "No accounts match this choice."));
       return;
     }
     showComposeError("");
@@ -377,6 +434,8 @@
       targetText = (acc.name || acc.email) + " <" + acc.email + ">";
     } else if (state.recipientMode === "all") {
       targetText = "all " + count + " account" + (count === 1 ? "" : "s");
+    } else if (state.recipientMode === "emails") {
+      targetText = parseEmailList(state.emailsText).valid.join(", ");
     } else {
       targetText = count + " account" + (count === 1 ? "" : "s") + " on the " + planName(state.plan) + " plan";
     }
@@ -471,7 +530,7 @@
     root.innerHTML =
       '<div class="page-head">' +
         "<div><div class=\"eyebrow\">Admin</div><h1>Email</h1>" +
-        '<p class="page-sub">Compose a custom email, preview and test every automatic email, and see every send in one log. Custom messages are plain text with line breaks, shown in the shared sailboat layout.</p></div>' +
+        '<p class="page-sub">Compose a custom email to accounts or to any email address, even one with no Sailboat account. Preview and test every automatic email, and see every send in one log. Custom messages are plain text with line breaks, shown in the shared sailboat layout.</p></div>' +
         '<div class="page-actions"><a class="btn" href="' + UI.url("admin/accounts/") + '">Accounts</a><a class="btn" href="' + UI.url("admin/") + '">View releases</a></div>' +
       "</div>" +
       '<div id="mail-status"></div>' +
@@ -480,7 +539,7 @@
         '<div class="mail-compose-grid">' +
           '<form id="mail-compose-form" novalidate>' +
             '<div class="field"><span class="label">Recipients</span>' +
-              '<div class="mail-segments" role="radiogroup" aria-label="Recipients">' + seg("one", "One account") + seg("all", "All accounts") + seg("plan", "A plan") + "</div>" +
+              '<div class="mail-segments" role="radiogroup" aria-label="Recipients">' + seg("one", "One account") + seg("all", "All accounts") + seg("plan", "A plan") + seg("emails", "Email addresses") + "</div>" +
             "</div>" +
             '<div class="mail-recip-block" id="mail-one-block">' +
               '<div class="field"><label class="label" for="mail-account-search">Search an account</label><input class="input" id="mail-account-search" type="search" placeholder="Name or email" autocomplete="off"></div>' +
@@ -488,6 +547,12 @@
             "</div>" +
             '<div class="mail-recip-block" id="mail-plan-block" hidden>' +
               '<div class="field"><label class="label" for="mail-plan">Plan</label><select class="select" id="mail-plan"></select></div>' +
+            "</div>" +
+            '<div class="mail-recip-block" id="mail-emails-block" hidden>' +
+              '<div class="field"><label class="label" for="mail-emails">Email addresses <span class="opt">Any address · no account needed</span></label>' +
+                '<textarea class="textarea mail-emails-input" id="mail-emails" rows="4" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="name@example.com, studio@example.com"></textarea>' +
+                '<p class="hint">Separate addresses with commas, spaces or new lines. Empty entries and duplicates are dropped. Bad entries stay listed so you can fix them.</p></div>' +
+              '<div class="mail-email-feedback" id="mail-email-feedback" aria-live="polite"></div>' +
             "</div>" +
             '<p class="hint mail-recip-summary" id="mail-recip-summary"></p>' +
             '<div class="field"><label class="label" for="mail-subject">Subject</label><input class="input" id="mail-subject" maxlength="200" autocomplete="off" placeholder="What is this email about?"></div>' +
@@ -563,8 +628,11 @@
         state.recipientMode = radio.value;
         const oneBlock = root.querySelector("#mail-one-block");
         const planBlock = root.querySelector("#mail-plan-block");
+        const emailsBlock = root.querySelector("#mail-emails-block");
         if (oneBlock) oneBlock.hidden = state.recipientMode !== "one";
         if (planBlock) planBlock.hidden = state.recipientMode !== "plan";
+        if (emailsBlock) emailsBlock.hidden = state.recipientMode !== "emails";
+        if (state.recipientMode === "emails") renderEmailList();
         const summary = root.querySelector("#mail-recip-summary");
         if (summary) summary.textContent = recipientSummaryText();
         updateComposeButtons();
@@ -589,6 +657,11 @@
       const summary = root.querySelector("#mail-recip-summary");
       if (summary) summary.textContent = recipientSummaryText();
       updateComposeButtons();
+    });
+    const emailsInput = root.querySelector("#mail-emails");
+    if (emailsInput) emailsInput.addEventListener("input", function () {
+      state.emailsText = emailsInput.value;
+      renderEmailList();
     });
 
     ["#mail-subject", "#mail-preheader", "#mail-body", "#mail-button-text", "#mail-button-url"].forEach(function (sel) {
@@ -668,6 +741,7 @@
   renderStatus();
   renderPlanOptions();
   renderAccountOptions();
+  renderEmailList();
   renderComposePreview();
   renderTemplates();
   renderLog();
