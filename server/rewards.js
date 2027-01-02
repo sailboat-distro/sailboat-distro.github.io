@@ -17,6 +17,7 @@ module.exports = function createRewards(deps) {
   const sessionUser = deps.sessionUser;
   const mail = deps.mail;
   const email = deps.email;
+  const center = deps.center;
   const siteUrl = String(deps.siteUrl || CFG.siteUrl || "https://sailboat.us.ci").replace(/\/+$/, "");
 
   function iso(v) {
@@ -85,10 +86,9 @@ module.exports = function createRewards(deps) {
       );
       if (!claim.rows.length) return { sent: false, throttled: true };
       const limitLine = email.planLimitLine(plan, codes);
-      const msg = email.planLimitNudgeEmail({
-        siteUrl: siteUrl, name: userRow.name || "there", plan: plan, nextPlan: next, limitLine: limitLine
-      });
-      await mail.send({ to: userRow.email, subject: msg.subject, text: msg.text, html: msg.html });
+      if (center) {
+        await center.sendTemplate({ key: "plan_limit_nudge", to: userRow.email, mode: "template", data: { name: userRow.name || "there", email: userRow.email, planId: plan.id, limit_line: limitLine } });
+      }
       return { sent: true };
     } catch (e) {
       console.error("[nudge] failed: " + (e && e.message || e));
@@ -130,8 +130,7 @@ module.exports = function createRewards(deps) {
         [id, user.id, plan.id, base, expiresAt, note, actorName, actor.email || ""]
       );
       const untilText = email.formatDay(expiresAt);
-      const msg = email.rewardEmail({ siteUrl: siteUrl, name: user.name, type: "free_upgrade", plan: plan, basePlan: basePlan, untilText: untilText });
-      const mailed = await mail.send({ to: user.email, subject: msg.subject, text: msg.text, html: msg.html });
+      const mailed = center ? await center.sendTemplate({ key: "reward_free_upgrade", to: user.email, mode: "template", data: { name: user.name, email: user.email, reward_plan: plan.id, reward_base_plan: basePlan.id, reward_until: untilText } }) : { ok: false };
       return sendJson(res, 200, { ok: true, reward: rewardFromRow(ins.rows[0]), untilText: untilText, mailed: mailed });
     }
 
@@ -150,8 +149,7 @@ module.exports = function createRewards(deps) {
         [id, user.id, currentPlan.id, currentPlan.id, expiresAt, note, actorName, actor.email || ""]
       );
       const untilText = email.formatDay(expiresAt);
-      const msg = email.rewardEmail({ siteUrl: siteUrl, name: user.name, type: "bonus_month", plan: currentPlan, untilText: untilText });
-      const mailed = await mail.send({ to: user.email, subject: msg.subject, text: msg.text, html: msg.html });
+      const mailed = center ? await center.sendTemplate({ key: "reward_bonus_month", to: user.email, mode: "template", data: { name: user.name, email: user.email, reward_plan: currentPlan.id, reward_until: untilText } }) : { ok: false };
       return sendJson(res, 200, { ok: true, reward: rewardFromRow(ins.rows[0]), untilText: untilText, mailed: mailed });
     }
 
@@ -165,8 +163,7 @@ module.exports = function createRewards(deps) {
         "INSERT INTO account_rewards (id, user_id, type, plan, base_plan, discount_code, note, status, created_by, created_by_email) VALUES ($1, $2, 'discount', $3, '', $4, $5, 'active', $6, $7) RETURNING *",
         [id, user.id, target ? target.id : "", code, note, actorName, actor.email || ""]
       );
-      const msg = email.rewardEmail({ siteUrl: siteUrl, name: user.name, type: "discount", plan: target, code: code });
-      const mailed = await mail.send({ to: user.email, subject: msg.subject, text: msg.text, html: msg.html });
+      const mailed = center ? await center.sendTemplate({ key: "reward_discount", to: user.email, mode: "template", data: { name: user.name, email: user.email, reward_plan: target ? target.id : "", reward_code: code } }) : { ok: false };
       return sendJson(res, 200, { ok: true, reward: rewardFromRow(ins.rows[0]), mailed: mailed });
     }
 
@@ -185,8 +182,7 @@ module.exports = function createRewards(deps) {
     if (!next) return fail(res, 400, "This account is already on the top plan.");
     const limitLine = plan.id === "free" || plan.id === "basic" ? email.planLimitLine(plan, []) : "";
     await pool.query("UPDATE users SET nudge_sent_at = now() WHERE id = $1", [user.id]);
-    const msg = email.planLimitNudgeEmail({ siteUrl: siteUrl, name: user.name || "there", plan: plan, nextPlan: next, limitLine: limitLine });
-    const mailed = await mail.send({ to: user.email, subject: msg.subject, text: msg.text, html: msg.html });
+    const mailed = center ? await center.sendTemplate({ key: "plan_limit_nudge", to: user.email, mode: "template", data: { name: user.name || "there", email: user.email, planId: plan.id, limit_line: limitLine } }) : { ok: false };
     sendJson(res, 200, { ok: true, to: user.email, nextPlan: next.id, mailed: mailed });
   }
 

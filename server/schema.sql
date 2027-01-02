@@ -206,3 +206,108 @@ CREATE TABLE IF NOT EXISTS email_log (
   skipped_count integer NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS email_log_created_idx ON email_log(created_at DESC, id DESC);
+
+-- Staff email drafts and scheduled sends. One row per draft or scheduled custom email.
+CREATE TABLE IF NOT EXISTS email_schedules (
+  id text PRIMARY KEY,
+  status text NOT NULL DEFAULT 'draft',
+  subject text NOT NULL DEFAULT '',
+  preheader text NOT NULL DEFAULT '',
+  body text NOT NULL DEFAULT '',
+  button_text text NOT NULL DEFAULT '',
+  button_url text NOT NULL DEFAULT '',
+  reply_to text NOT NULL DEFAULT '',
+  recipient_mode text NOT NULL DEFAULT 'one',
+  recipient_payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  recipients jsonb NOT NULL DEFAULT '[]'::jsonb,
+  scheduled_at timestamptz,
+  created_by text NOT NULL DEFAULT '',
+  created_by_email text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz,
+  error text NOT NULL DEFAULT '',
+  log_id text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS email_schedules_due_idx ON email_schedules(status, scheduled_at);
+
+-- Signup follow-up sequence: which steps were sent to which user.
+CREATE TABLE IF NOT EXISTS email_sequence (
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  step integer NOT NULL,
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, step)
+);
+
+-- Staff overrides for built-in automatic templates. An empty row means use the default from code.
+CREATE TABLE IF NOT EXISTS email_templates (
+  key text PRIMARY KEY,
+  subject text NOT NULL DEFAULT '',
+  preheader text NOT NULL DEFAULT '',
+  body text NOT NULL DEFAULT '',
+  button_text text NOT NULL DEFAULT '',
+  button_label text NOT NULL DEFAULT '',
+  button_link text NOT NULL DEFAULT '',
+  updated_by text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- One row per outgoing message id so delivery events can be linked to a log row.
+CREATE TABLE IF NOT EXISTS email_messages (
+  message_id text PRIMARY KEY,
+  log_id text NOT NULL DEFAULT '',
+  email text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS email_messages_log_idx ON email_messages(log_id);
+
+-- Delivery events from the Brevo transactional webhook.
+CREATE TABLE IF NOT EXISTS email_events (
+  id text PRIMARY KEY,
+  log_id text NOT NULL DEFAULT '',
+  message_id text NOT NULL DEFAULT '',
+  email text NOT NULL DEFAULT '',
+  event text NOT NULL,
+  occurred_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS email_events_log_idx ON email_events(log_id);
+CREATE INDEX IF NOT EXISTS email_events_message_idx ON email_events(message_id);
+
+-- Do-not-mail list: hard bounce, spam complaint or unsubscribe.
+CREATE TABLE IF NOT EXISTS email_suppression (
+  email text PRIMARY KEY,
+  reason text NOT NULL DEFAULT 'unsubscribe',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- One-off markers such as plan expiry warnings and win-back mails.
+CREATE TABLE IF NOT EXISTS email_once (
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind text NOT NULL,
+  date text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, kind, date)
+);
+
+-- Outbox queue: small batches, daily cap.
+CREATE TABLE IF NOT EXISTS email_queue (
+  id text PRIMARY KEY,
+  log_id text NOT NULL DEFAULT '',
+  to_email text NOT NULL,
+  subject text NOT NULL DEFAULT '',
+  text text NOT NULL DEFAULT '',
+  html text NOT NULL DEFAULT '',
+  reply_to text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at timestamptz,
+  failed_at timestamptz,
+  error text NOT NULL DEFAULT '',
+  message_id text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS email_queue_pending_idx ON email_queue(sent_at, failed_at, created_at);
+
+-- Newer email log columns and presave send marker. Safe to run on existing databases.
+ALTER TABLE email_log ADD COLUMN IF NOT EXISTS queued_count integer NOT NULL DEFAULT 0;
+ALTER TABLE email_log ADD COLUMN IF NOT EXISTS reply_to text NOT NULL DEFAULT '';
+ALTER TABLE presaves ADD COLUMN IF NOT EXISTS sent_at timestamptz;

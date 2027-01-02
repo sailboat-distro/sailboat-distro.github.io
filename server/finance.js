@@ -17,6 +17,7 @@ module.exports = function createFinance(deps) {
   const sessionUser = deps.sessionUser;
   const mail = deps.mail;
   const discord = deps.discord;
+  const center = deps.center;
   const siteUrl = String(deps.siteUrl || CFG.siteUrl || "").replace(/\/$/, "");
   const todayISO = deps.todayISO || function () { return new Date().toISOString().slice(0, 10); };
 
@@ -93,6 +94,7 @@ module.exports = function createFinance(deps) {
     if (discord) {
       await discord.send("Payout requested: $" + rec.amount.toFixed(2) + " by " + (user.name || user.email || "artist") + " via " + rec.method + " — " + siteUrl + "/admin/payouts/");
     }
+    if (center) await center.alert("payout_request", { text: "Payout requested: $" + rec.amount.toFixed(2) + " by " + (user.name || user.email || "artist") + " via " + rec.method + ".", link: siteUrl + "/admin/payouts/" });
     sendJson(res, 201, { payout: Object.assign({ accountName: user.name || "", accountEmail: user.email || "" }, rec) });
   }
 
@@ -153,15 +155,11 @@ module.exports = function createFinance(deps) {
     const detail = p.accountName + " · $" + p.amount.toFixed(2) + " via " + p.method;
     await logPayout(p.id, actor, want === "paid" ? "Payout paid" : "Payout rejected", detail);
     if (want === "paid") {
-      await mail.send({
-        to: p.accountEmail,
-        subject: "Your sailboat payout was paid",
-        text: "Hi " + (p.accountName || "there") + ",\n\n" +
-          "Your payout of $" + p.amount.toFixed(2) + " was sent by " + p.method + ".\n" +
-          "Payout ID: " + p.id + "\n\n" +
-          "You can see your payout history on the Payouts page in your sailboat dashboard.\n\n" +
-          "sailboat"
-      });
+      if (center) {
+        await center.sendTemplate({ key: "payout_paid", to: p.accountEmail, mode: "template", data: { name: p.accountName || "there", email: p.accountEmail, amount: p.amount.toFixed(2), payout_method: p.method, payout_id: p.id, planId: "artist" } });
+      } else {
+        await mail.send({ to: p.accountEmail, subject: "Your sailboat payout was paid", text: "Hi " + (p.accountName || "there") + ",\n\nYour payout of $" + p.amount.toFixed(2) + " was sent by " + p.method + ".\n\nsailboat" });
+      }
     }
     sendJson(res, 200, { ok: true, payout: p });
   }

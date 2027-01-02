@@ -101,6 +101,14 @@ function renderEmail(opts) {
   const secondary = opts.secondary && opts.secondary.label && opts.secondary.url ? { label: String(opts.secondary.label), url: safeUrl(opts.secondary.url) } : null;
   const reason = String(opts.reason || "You get this email because you have a sailboat account.");
   const preheader = String(opts.preheader || paragraphs[0] || heading).replace(/[\r\n]+/g, " ");
+  const imageUrl = opts.imageUrl && /^https?:\/\//i.test(String(opts.imageUrl)) ? String(opts.imageUrl) : "";
+  const unsubscribeUrl = opts.unsubscribeUrl && /^https?:\/\//i.test(String(opts.unsubscribeUrl)) ? String(opts.unsubscribeUrl) : "";
+  const imageHtml = imageUrl
+    ? '<img src="' + esc(imageUrl) + '" alt="" width="496" style="display:block;width:100%;max-width:496px;height:auto;border-radius:14px;margin:0 0 16px 0;border:0;">'
+    : "";
+  const unsubscribeHtml = unsubscribeUrl
+    ? '<p style="margin:8px 0 0 0;font-size:12px;line-height:1.6;color:' + MUTED + ';">Don\'t want these emails? <a href="' + esc(unsubscribeUrl) + '" style="color:' + INK + ';">Unsubscribe</a>.</p>'
+    : "";
 
   // Paragraph text is escaped first, then line breaks become <br>. HTML is never accepted.
   const parasHtml = paragraphs.map(function (p) {
@@ -140,12 +148,14 @@ function renderEmail(opts) {
             "</td></tr>" +
             "<tr><td style=\"padding:22px 32px 8px 32px;\">" +
               '<h1 style="margin:0 0 14px 0;font-size:24px;line-height:1.2;letter-spacing:-0.03em;color:' + INK + ';">' + esc(heading) + "</h1>" +
+              imageHtml +
               parasHtml +
               buttonsHtml +
             "</td></tr>" +
             "<tr><td style=\"padding:18px 32px 26px 32px;border-top:1px solid " + LINE + ";\">" +
               '<p style="margin:0 0 4px 0;font-size:12px;line-height:1.6;color:' + MUTED + ';">Questions? Write to <a href="mailto:' + SUPPORT_EMAIL + '" style="color:' + INK + ';">' + SUPPORT_EMAIL + "</a>.</p>" +
               '<p style="margin:0;font-size:12px;line-height:1.6;color:' + MUTED + ';">' + esc(reason) + "</p>" +
+              unsubscribeHtml +
             "</td></tr>" +
           "</table>" +
         "</td></tr>" +
@@ -157,8 +167,10 @@ function renderEmail(opts) {
   paragraphs.forEach(function (p) { textLines.push(p, ""); });
   if (button) textLines.push(button.label + ": " + button.url, "");
   if (secondary) textLines.push(secondary.label + ": " + secondary.url, "");
+  if (imageUrl) textLines.push("Cover: " + imageUrl, "");
   textLines.push("Questions? Write to " + SUPPORT_EMAIL + ".");
   textLines.push(reason);
+  if (unsubscribeUrl) textLines.push("Unsubscribe: " + unsubscribeUrl);
   textLines.push("", "sailboat");
   const text = textLines.join("\n");
 
@@ -270,9 +282,11 @@ function customEmail(opts) {
     siteUrl: opts.siteUrl,
     preheader: String(opts.preheader || "").replace(/[\r\n]+/g, " ").trim(),
     heading: subject,
+    imageUrl: opts.imageUrl || "",
     paragraphs: paragraphs.length ? paragraphs : [""],
     button: buttonText ? { label: buttonText, url: buttonUrl } : null,
-    reason: "You get this email because you have a sailboat account."
+    reason: String(opts.reason || "You get this email because you have a sailboat account."),
+    unsubscribeUrl: opts.unsubscribeUrl || ""
   });
   return { subject: subject, text: msg.text, html: msg.html };
 }
@@ -319,6 +333,7 @@ function rewardEmail(opts) {
 
 module.exports = {
   SUPPORT_EMAIL: SUPPORT_EMAIL,
+  joinList: joinList,
   renderEmail: renderEmail,
   formatDay: formatDay,
   planById: planById,

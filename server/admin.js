@@ -11,6 +11,7 @@ module.exports = function createAdmin(deps) {
   const sessionUser = deps.sessionUser;
   const mail = deps.mail;
   const discord = deps.discord;
+  const center = deps.center;
   const expirePlans = deps.expirePlans || function () { return Promise.resolve(0); };
   const siteUrl = String(deps.siteUrl || CFG.siteUrl || "").replace(/\/$/, "");
 
@@ -189,21 +190,18 @@ async function handleAdminReleaseStatus(req, res, id) {
   if (discord && (status === "approved" || status === "live" || status === "changes_requested" || status === "takedown")) {
     await discord.send("Release " + (ADMIN_STATUS_LABELS[status] || status).toLowerCase() + ": \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " — " + siteUrl + "/admin/release/?id=" + encodeURIComponent(id));
   }
-  const notice = {
-    approved: { subject: "Your release was approved", line: "was approved. The sailboat team is preparing it for delivery to your stores." },
-    live: { subject: "Your release is live", line: "is now live. The sailboat team has delivered it to your selected stores." },
-    changes_requested: { subject: "Changes requested for your release", line: "needs a few changes before it can be approved.\n\nReview note:\n" + doc.reviewNote + "\n\nOpen the release page in your dashboard, edit the details and submit it again." },
-    takedown: { subject: "Your release was taken down", line: "was taken down. The sailboat team removes it from the stores you selected." }
-  }[status];
-  if (notice && r.rows[0].owner_email) {
-    await mail.send({
-      to: r.rows[0].owner_email,
-      subject: notice.subject,
-      text: "Hi " + (r.rows[0].owner_name || "there") + ",\n\n" +
-        "Your release \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "") + " " + notice.line + "\n" +
-        "Release date: " + (doc.releaseDate || "") + "\n\n" +
-        "You can see the release on its page in your sailboat dashboard.\n\nsailboat"
-    });
+  if (["approved", "live", "changes_requested", "takedown"].indexOf(status) !== -1 && r.rows[0].owner_email) {
+    const key = "release_" + status;
+    const data = {
+      name: r.rows[0].owner_name || "there", email: r.rows[0].owner_email,
+      release_title: doc.title || "Untitled", artist: doc.artist || "", release_date: doc.releaseDate || "",
+      review_note: doc.reviewNote || "", release_id: id
+    };
+    if (center) await center.sendTemplate({ key: key, to: r.rows[0].owner_email, mode: "template", data: data });
+  }
+  // Presave "out now" mail: only when the release moves from approved or in review to live.
+  if (status === "live" && (prev === "approved" || prev === "in_review") && center) {
+    try { await center.sendPresaleOutNow(id); } catch (e) { console.error("[presale] out now mail failed: " + (e && e.message || e)); }
   }
   sendJson(res, 200, { ok: true, status: status, releaseStatus: releaseStatus, reviewNote: doc.reviewNote || "" });
 }

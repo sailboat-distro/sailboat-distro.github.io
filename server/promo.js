@@ -15,6 +15,7 @@ module.exports = function createPromo(deps) {
   const sessionUser = deps.sessionUser;
   const mail = deps.mail;
   const discord = deps.discord;
+  const center = deps.center;
   const siteUrl = String(deps.siteUrl || "").replace(/\/$/, "");
 
   const TYPES = ["playlist pitch", "sped-up edit", "cover artwork", "other"];
@@ -77,8 +78,11 @@ module.exports = function createPromo(deps) {
     const r = await pool.query(requestQuery("WHERE p.id = $1"), [id]);
     const rec = out(r.rows[0]);
     await notifyTeam(rec, user);
+    if (center) await center.alert("promo_request", { text: "New promo request: " + rec.typeLabel + " for \"" + (rec.releaseTitle || "Untitled") + "\" by " + (user.name || "Artist") + " (" + (user.email || "") + "), budget $" + rec.budget.toFixed(2) + ".", link: linkWithRelease(siteUrl + "/admin/promo/", rec.releaseId) });
     sendJson(res, 201, { ok: true, request: rec });
   }
+
+  function linkWithRelease(base, releaseId) { return releaseId ? base + "?release=" + encodeURIComponent(releaseId) : base; }
 
   async function notifyTeam(rec, user) {
     try {
@@ -101,7 +105,14 @@ module.exports = function createPromo(deps) {
         "Review it at " + link + "\n\nsailboat";
       for (const row of staff.rows) {
         if (!row.email) continue;
-        await mail.send({ to: row.email, subject: "New promo request: " + rec.typeLabel + " — " + (rec.releaseTitle || "Untitled"), text: text });
+        if (center) {
+          await center.sendTemplate({ key: "promo_request_staff", to: row.email, mode: "template", data: {
+            name: user.name || "", email: user.email || "", promo_type: rec.typeLabel, release_title: rec.releaseTitle || "Untitled",
+            release_id: rec.releaseId || "", promo_budget: budgetText, promo_note: rec.note || ""
+          } });
+        } else {
+          await mail.send({ to: row.email, subject: "New promo request: " + rec.typeLabel + " — " + (rec.releaseTitle || "Untitled"), text: text });
+        }
       }
       if (!staff.rows.length) console.log("[promo] no staff email to notify for " + rec.id);
     } catch (e) {

@@ -74,15 +74,27 @@ pool.on("error", function (err) { console.error("Postgres pool error:", err.mess
 
 const Mail = require("./mail.js");
 const Email = require("./email.js");
+function publicCoverUrl(rel) {
+  const key = String((rel && rel.coverKey) || "");
+  if (/^covers\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+$/.test(key)) {
+    const pub = Storage.publicUrl(key);
+    if (pub) return pub;
+    return SITE_URL + "/api/files/cover?key=" + encodeURIComponent(key);
+  }
+  const dataUrl = String((rel && rel.coverDataUrl) || "");
+  return /^data:image\/(jpeg|png|webp);base64,/.test(dataUrl) ? dataUrl : "";
+}
 const Discord = require("./discord.js")({ pool: pool, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, siteUrl: SITE_URL });
-const Plans = require("./plans.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, mail: Mail, email: Email, discord: Discord, siteUrl: SITE_URL });
+const EmailCenter = require("./email-center.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, email: Email, siteUrl: SITE_URL, coverUrl: publicCoverUrl });
+Mail.setSuppressor(function (addr) { return EmailCenter.isSuppressed(addr); });
+const Plans = require("./plans.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, mail: Mail, email: Email, discord: Discord, center: EmailCenter, siteUrl: SITE_URL });
 const Billing = require("./billing.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, plans: Plans });
-const Rewards = require("./rewards.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, email: Email, siteUrl: SITE_URL });
-const EmailAdmin = require("./email-admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, email: Email, siteUrl: SITE_URL });
-const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, expirePlans: Rewards.expireDuePlans, siteUrl: SITE_URL });
+const Rewards = require("./rewards.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, email: Email, center: EmailCenter, siteUrl: SITE_URL });
+const EmailAdmin = require("./email-admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, email: Email, center: EmailCenter, siteUrl: SITE_URL });
+const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, expirePlans: Rewards.expireDuePlans, center: EmailCenter, siteUrl: SITE_URL });
 const Presaves = require("./presaves.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser });
-const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL, todayISO: todayISO, plans: Plans });
-const Promo = require("./promo.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL });
+const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, center: EmailCenter, siteUrl: SITE_URL, todayISO: todayISO, plans: Plans });
+const Promo = require("./promo.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, center: EmailCenter, siteUrl: SITE_URL });
 const Ingest = require("./ingest.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, nowISO: nowISO, uniqueSlug: uniqueSlug, saveReleaseRow: saveReleaseRow, Storage: Storage });
 
 /* ------------------------------- helpers -------------------------------- */
@@ -358,8 +370,8 @@ async function handleSignup(req, res) {
       planRequest = reqRes.request || null;
     }
     await Discord.send("New account: " + name.slice(0, 80) + " (" + email + ")" + (paidPlan ? " — asked for the " + paidPlan.name + " plan" : "") + " — " + SITE_URL + (paidPlan ? "/admin/plans/" : "/admin/accounts/"));
-    const welcome = Email.welcomeEmail({ siteUrl: SITE_URL, name: name.slice(0, 80) });
-    await Mail.send({ to: email, subject: welcome.subject, text: welcome.text, html: welcome.html });
+    await EmailCenter.sendTemplate({ key: "welcome", to: email, mode: "template", data: { name: name.slice(0, 80), email: email, plan: "Free", label: name.slice(0, 80) } });
+    await EmailCenter.alert("signup", { text: "New account: " + name.slice(0, 80) + " (" + email + ")" + (paidPlan ? " — asked for the " + paidPlan.name + " plan" : ""), link: SITE_URL + (paidPlan ? "/admin/plans/" : "/admin/accounts/") });
     sendJson(res, 201, { user: userFromRow(r.rows[0]), planRequest: planRequest });
   } catch (e) {
     if (e.code === "23505") return fail(res, 409, "An account with that email already exists. Log in instead.");
@@ -482,15 +494,11 @@ async function handleSaveRelease(req, res) {
   await saveReleaseRow(doc);
   if (status === "in_review") {
     await Discord.send("Release submitted: \"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " (" + user.name + ") — " + SITE_URL + "/admin/release/?id=" + encodeURIComponent(doc.id));
-    await Mail.send({
-      to: user.email,
-      subject: "Your release was submitted for review",
-      text: "Hi " + user.name + ",\n\n" +
-        "Your release \"" + doc.title + "\" by " + doc.artist + " was submitted for review.\n" +
-        "Release date: " + doc.releaseDate + "\n" +
-        "We will email you again when the status changes.\n\n" +
-        "You can follow the release on its page in your sailboat dashboard.\n\nsailboat"
+    await EmailCenter.sendTemplate({
+      key: "release_submitted", to: user.email, mode: "template",
+      data: { name: user.name || "", email: user.email, plan: user.plan || "free", label: user.name || "", release_title: doc.title || "Untitled", artist: doc.artist || "", release_date: doc.releaseDate || "", release_id: doc.id }
     });
+    await EmailCenter.alert("release_submitted", { text: "\"" + (doc.title || "Untitled") + "\" by " + (doc.artist || "Artist") + " from " + (user.name || user.email) + " was submitted for review.", link: SITE_URL + "/admin/release/?id=" + encodeURIComponent(doc.id) });
   }
   sendJson(res, 200, { release: doc });
 }
@@ -927,6 +935,7 @@ async function handleApi(req, res, url) {
   if (await Discord.handle(req, res, p, method)) return;
   if (await Billing.handle(req, res, p, method)) return;
   if (await Rewards.handle(req, res, p, method)) return;
+  if (await EmailCenter.handle(req, res, p, method, url)) return;
   if (await EmailAdmin.handle(req, res, p, method)) return;
   if (await Admin.handle(req, res, p, method)) return;
   if (method === "GET" && p === "/api/public/release") return handlePublicRelease(req, res, url.searchParams);
@@ -1085,6 +1094,7 @@ async function boot() {
   const schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
   await pool.query(schema);
   await cleanupDemoData();
+  EmailCenter.startTicker();
   server.listen(PORT, "0.0.0.0", function () {
     console.log("Sailboat server listening on port " + PORT + " (env: " + NODE_ENV + ", db: " + (isLocalDb(DATABASE_URL) ? "local" : "remote") + ")");
   });

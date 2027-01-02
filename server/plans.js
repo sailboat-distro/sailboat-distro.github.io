@@ -16,6 +16,7 @@ module.exports = function createPlans(deps) {
   const mail = deps.mail;
   const email = deps.email;
   const discord = deps.discord;
+  const center = deps.center;
   const siteUrl = String(deps.siteUrl || CFG.siteUrl || "").replace(/\/$/, "");
 
   const PLAN_IDS = CFG.plans.map(function (p) { return p.id; });
@@ -45,10 +46,9 @@ module.exports = function createPlans(deps) {
   }
 
   async function sendRequestReceived(to, name, plan) {
-    if (!to || !email) return;
+    if (!to) return;
     try {
-      const msg = email.planRequestReceivedEmail({ siteUrl: siteUrl, name: name || "there", plan: plan });
-      await mail.send({ to: to, subject: msg.subject, text: msg.text, html: msg.html });
+      if (center) await center.sendTemplate({ key: "plan_request_received", to: to, mode: "template", data: { name: name || "there", email: to, planId: plan.id } });
     } catch (e) {
       console.error("[mail] plan request email failed: " + (e && e.message || e));
     }
@@ -104,6 +104,7 @@ module.exports = function createPlans(deps) {
     );
     await sendRequestReceived(user.email, user.name, plan);
     await discord.send("Plan request: " + (user.name || user.email || "artist") + " asked for the " + plan.name + " plan ($" + plan.price + "/mo) — " + siteUrl + "/admin/plans/");
+    if (center) await center.alert("plan_request", { text: (user.name || user.email || "artist") + " asked for the " + plan.name + " plan ($" + plan.price + "/mo).", link: siteUrl + "/admin/plans/" });
     sendJson(res, 201, { request: requestOut(r.rows[0]) });
   }
 
@@ -162,18 +163,11 @@ module.exports = function createPlans(deps) {
     const out = requestOut(Object.assign({}, fresh.rows[0], {
       account_name: row.account_name, account_email: row.account_email, account_plan: user ? user.plan : row.account_plan
     }));
-    if (row.account_email) {
-      if (want === "approved" && email) {
-        const msg = email.planApprovedEmail({ siteUrl: siteUrl, name: row.account_name || "there", plan: plan });
-        await mail.send({ to: row.account_email, subject: msg.subject, text: msg.text, html: msg.html });
-      } else if (want !== "approved") {
-        await mail.send({
-          to: row.account_email,
-          subject: "Your sailboat plan request",
-          text: "Hi " + (row.account_name || "there") + ",\n\n" +
-            "Your request for the " + plan.name + " plan was not activated. Reply to this email if you have questions about payment.\n\n" +
-            "See your plan on the profile page in your sailboat dashboard.\n\nsailboat"
-        });
+    if (row.account_email && center) {
+      if (want === "approved") {
+        await center.sendTemplate({ key: "plan_approved", to: row.account_email, mode: "template", data: { name: row.account_name || "there", email: row.account_email, planId: plan.id } });
+      } else {
+        await center.sendTemplate({ key: "plan_not_activated", to: row.account_email, mode: "template", data: { name: row.account_name || "there", email: row.account_email, planId: plan.id } });
       }
     }
     sendJson(res, 200, { ok: true, request: out, user: user });
