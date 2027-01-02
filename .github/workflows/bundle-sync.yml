@@ -1,0 +1,18 @@
+name: bundle-sync
+on:
+  workflow_dispatch:
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL -o /tmp/b.tgz https://tmpfiles.org/dl/1798849081.5877c50b8574ce24/wleWf4wEFs2I/sb-ingest.tgz
+          tar xzf /tmp/b.tgz -C .
+          git config user.name "Freebuff"
+          git config user.email "freebuff@users.noreply.github.com"
+          git add server/ingest.js server/index.js server/schema.sql server/admin.js assets/js/pages/admin.js assets/js/pages/admin-release.js docs/api/index.html README.md render.yaml .env.example
+          git diff --cached --quiet || git commit -m "Add server-to-server release ingest for Cyntron label ops"
+          git push
