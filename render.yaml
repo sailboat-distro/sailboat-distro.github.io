@@ -56,10 +56,7 @@ services:
       # Brevo transactional webhook secret for POST /api/webhooks/brevo. Empty disables the route (503).
       - key: BREVO_WEBHOOK_SECRET
         sync: false
-      # Staff alert email for signups, releases, plan, payout and promo requests. Default: softmapyt@gmail.com
-      - key: STAFF_ALERT_EMAIL
-        sync: false
-      # Optional Discord webhook for staff alerts.
+      # Discord webhook for staff alerts. Empty turns staff alerts off (no alert email is sent).
       - key: DISCORD_WEBHOOK_URL
         sync: false
       # Optional daily send cap for the email queue. Default: 280.

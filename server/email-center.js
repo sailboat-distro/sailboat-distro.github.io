@@ -53,7 +53,6 @@ module.exports = function createEmailCenter(deps) {
     if (!row || !row.is_staff) return null;
     return row;
   }
-  function alertEmail() { return String(process.env.STAFF_ALERT_EMAIL || "").trim() || "softmapyt@gmail.com"; }
   function discordEnvWebhook() { return String(process.env.DISCORD_WEBHOOK_URL || "").trim(); }
   function dailyCap() { return Number(process.env.EMAIL_DAILY_CAP) || DAILY_DEFAULT; }
 
@@ -836,7 +835,6 @@ module.exports = function createEmailCenter(deps) {
     });
     return {
       alerts: ALERT_TYPES.map(function (t) { return { key: t.key, label: t.label, enabled: map[t.key] }; }),
-      staffAlertEmail: alertEmail(),
       discordConfigured: !!discordEnvWebhook()
     };
   }
@@ -853,47 +851,37 @@ module.exports = function createEmailCenter(deps) {
     }
     return { ok: true, settings: await getAlertSettings() };
   }
+  // Staff alerts go to Discord only. No alert email is sent and no log row is written.
+  // With no DISCORD_WEBHOOK_URL, staff alerts are off.
   async function deliverAlert(type, items) {
     const def = ALERT_TYPES.find(function (t) { return t.key === type; });
     const label = def ? def.label : (type === "test" ? "Test staff alert" : type);
     const list = Array.isArray(items) ? items : [];
-    const subject = list.length > 1 ? label + " (" + list.length + ")" : label;
+    const heading = list.length > 1 ? label + " (" + list.length + ")" : label;
     const lines = list.map(function (it) { return "• " + it.text + (it.link ? " — " + it.link : ""); });
-    const paras = [];
-    paras.push("Hi team,");
-    paras.push(list.length > 1 ? list.length + " new items on sailboat:" : "A new alert on sailboat:");
-    paras.push(lines.join("\n"));
-    const msg = email.renderEmail({ siteUrl: siteUrl, heading: subject, preheader: label, paragraphs: paras, button: null, reason: "You get this email because staff email alerts are on." });
-    const to = alertEmail();
-    let emailed = false, skipped = false;
-    if (!(await isSuppressed(to))) {
-      const res = await deliverOne({ to: to, subject: subject, text: msg.text, html: msg.html });
-      emailed = !!(res && res.ok);
-      skipped = !!(res && res.skipped);
-      const logId = await insertLog({ actor: null, subject: subject, mode: "alert", template: "", recipients: [to], recipientCount: 1, sent: emailed ? 1 : 0, skipped: skipped ? 1 : 0, failed: (!emailed && !skipped) ? 1 : 0 });
-      if (emailed && res.messageId) await recordMessage(res.messageId, logId, to);
-    } else { skipped = true; }
-    let discord = { ok: false, skipped: true };
+    const content = ("**" + heading + "**\n" + lines.join("\n")).slice(0, 1900);
     const hook = discordEnvWebhook();
-    if (hook && typeof fetch === "function") {
+    if (!hook) return { ok: false, configured: false, discord: false, subject: heading, error: "No DISCORD_WEBHOOK_URL set on Render, so staff alerts are off." };
+    if (typeof fetch !== "function") return { ok: false, configured: true, discord: false, subject: heading, error: "This server cannot post to Discord." };
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(function () { controller.abort(); }, 6000);
       try {
-        const controller = new AbortController();
-        const timer = setTimeout(function () { controller.abort(); }, 6000);
-        try {
-          const res = await fetch(hook, {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content: ("**" + subject + "**\n" + lines.join("\n")).slice(0, 1900), allowed_mentions: { parse: [] } }),
-            signal: controller.signal
-          });
-          discord = { ok: !!res.ok, skipped: false };
-        } finally { clearTimeout(timer); }
-      } catch (e) { discord = { ok: false, error: String(e && e.message || e) }; }
+        const res = await fetch(hook, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: content, allowed_mentions: { parse: [] } }),
+          signal: controller.signal
+        });
+        return { ok: !!res.ok, configured: true, discord: !!res.ok, subject: heading, status: res.status, error: res.ok ? "" : ("Discord returned HTTP " + res.status + ".") };
+      } finally { clearTimeout(timer); }
+    } catch (e) {
+      return { ok: false, configured: true, discord: false, subject: heading, error: String(e && e.message || e) };
     }
-    return { ok: emailed || !!discord.ok, emailed: emailed, skipped: skipped, discord: discord.ok, to: to, subject: subject };
   }
   // Queues one alert. Bursts within 2 minutes group into one message.
   async function alert(type, item) {
     try {
+      if (!discordEnvWebhook()) return;
       if (!(await alertEnabled(type))) return;
       if (!pendingAlerts[type]) {
         pendingAlerts[type] = { items: [], timer: null };

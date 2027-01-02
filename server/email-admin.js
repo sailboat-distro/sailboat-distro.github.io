@@ -51,7 +51,6 @@ module.exports = function createEmailAdmin(deps) {
       host: provider === "brevo" ? (cfg.host || "") : "",
       port: provider === "brevo" ? (Number(cfg.port) || 0) : 0,
       webhookConfigured: !!String(process.env.BREVO_WEBHOOK_SECRET || "").trim(),
-      staffAlertEmail: String(process.env.STAFF_ALERT_EMAIL || "").trim() || "softmapyt@gmail.com",
       discordConfigured: !!String(process.env.DISCORD_WEBHOOK_URL || "").trim()
     };
   }

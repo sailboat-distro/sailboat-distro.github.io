@@ -184,7 +184,7 @@
         '<div class="mail-status-extra">' +
           '<span class="mail-mini"><span class="mono-label">Reply-To</span> ' + UI.esc(st.replyTo || "hello@sailboat.us.ci") + "</span>" +
           '<span class="mail-mini"><span class="mono-label">Brevo webhook</span> ' + (st.webhookConfigured ? "Configured" : "Not configured") + "</span>" +
-          '<span class="mail-mini"><span class="mono-label">Staff alerts</span> ' + UI.esc(st.staffAlertEmail || "") + (st.discordConfigured ? " · Discord on" : " · Discord off") + "</span>" +
+          '<span class="mail-mini"><span class="mono-label">Staff alerts</span> ' + (st.discordConfigured ? "Discord on" : "Off · add DISCORD_WEBHOOK_URL") + "</span>" +
         "</div>" +
         '<p class="hint mail-status-note">' + (st.configured
           ? "Read from the server environment. Key values are never shown. Mail sends in small batches through a queue under Brevo's daily limit."
@@ -403,13 +403,17 @@
     const host = root.querySelector("#mail-alerts-panel-body");
     if (!host) return;
     const a = state.alerts || { alerts: [] };
+    const on = !!a.discordConfigured;
     host.innerHTML =
+      (on ? "" : '<p class="mail-alert-off"><strong>Staff alerts are off.</strong> Add <code>DISCORD_WEBHOOK_URL</code> on Render to turn alerts on.</p>') +
       '<div class="mail-alert-list">' +
         (a.alerts || []).map(function (t) {
           return '<label class="mail-alert-item"><input type="checkbox" data-alert-key="' + UI.esc(t.key) + '"' + (t.enabled ? " checked" : "") + '><span>' + UI.esc(t.label) + "</span></label>";
         }).join("") +
       "</div>" +
-      '<p class="hint">Alerts go to <strong>' + UI.esc(a.staffAlertEmail || "softmapyt@gmail.com") + "</strong> (set <code>STAFF_ALERT_EMAIL</code> on the server) and to Discord when <code>DISCORD_WEBHOOK_URL</code> is set. Bursts within 2 minutes group into one message. Each alert links to the right admin page.</p>" +
+      '<p class="hint">' + (on
+        ? "Alerts post to your Discord webhook only. No alert email is sent. Bursts within 2 minutes group into one message. Each alert names the event and links to the right admin page."
+        : "Toggles are saved, but no alert posts until <code>DISCORD_WEBHOOK_URL</code> is set on Render. No alert email is sent.") + "</p>" +
       '<div class="form-actions"><button type="button" class="btn btn--ink" id="mail-alerts-save">Save alert settings</button><button type="button" class="btn" id="mail-alerts-test">Send test alert</button><span class="hint" id="mail-alerts-hint"></span></div>';
   }
 
@@ -1002,8 +1006,8 @@
         '<div id="mail-template-list"></div>' +
       "</section>" +
       '<section class="panel" id="mail-alerts-panel" style="margin-top:20px">' +
-        '<div class="panel-head"><h2 class="panel-title">Staff alerts</h2><span class="mono-label">Email + Discord</span></div>' +
-        '<p class="hint mail-section-hint">One short alert for each event, grouped into one message when several arrive within 2 minutes.</p>' +
+        '<div class="panel-head"><h2 class="panel-title">Staff alerts</h2><span class="mono-label">Discord only</span></div>' +
+        '<p class="hint mail-section-hint">One short Discord message for each event, grouped into one message when several arrive within 2 minutes. No alert email is sent.</p>' +
         '<div id="mail-alerts-panel-body"></div>' +
       "</section>" +
       '<section class="panel" id="mail-log-panel" style="margin-top:20px">' +
@@ -1190,10 +1194,17 @@
         const res = await SB.api("POST", "admin/email/alerts/test", {});
         btn.disabled = false;
         if (!res.ok) { UI.toast(res.error || "Could not send the test alert.", "error"); return; }
-        const parts = [];
-        parts.push(res.emailed ? "Email sent to " + res.to + "." : (res.skipped ? "Email skipped (no mail sender or suppressed)." : "Email not sent."));
-        parts.push(res.discord ? "Discord message sent." : "No DISCORD_WEBHOOK_URL set, so no Discord message.");
-        UI.toast(parts.join(" "));
+        const hint = root.querySelector("#mail-alerts-hint");
+        if (res.configured === false) {
+          if (hint) hint.textContent = "No DISCORD_WEBHOOK_URL set on Render.";
+          UI.toast("No DISCORD_WEBHOOK_URL set on Render. Staff alerts are off.");
+        } else if (res.discord) {
+          if (hint) hint.textContent = "Posted to Discord.";
+          UI.toast("Test alert posted to Discord.");
+        } else {
+          if (hint) hint.textContent = res.error || "Discord post failed.";
+          UI.toast("Could not post to Discord: " + (res.error || "unknown error"), "error");
+        }
       }
     });
 
