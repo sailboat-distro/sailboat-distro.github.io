@@ -34,12 +34,12 @@ services:
         value: us-east-1
       - key: NEON_STORAGE_PUBLIC_URL
         sync: false
-      # Email notices. Resend is the main transport; SMTP is the fallback when RESEND_API_KEY is empty.
+      # Email notices. Main transport: Brevo SMTP relay (STARTTLS on 587).
+      # Set SMTP_USER to the Brevo account login email and SMTP_PASS to a Brevo SMTP key.
+      # RESEND_API_KEY is an optional extra and is used first when set.
       # With no transport configured, mail is skipped and logged.
-      - key: RESEND_API_KEY
-        sync: false
       - key: SMTP_HOST
-        sync: false
+        value: smtp-relay.brevo.com
       - key: SMTP_PORT
         value: "587"
       - key: SMTP_USER
@@ -48,3 +48,5 @@ services:
         sync: false
       - key: MAIL_FROM
         value: hello@sailboat.us.ci
+      - key: RESEND_API_KEY
+        sync: false

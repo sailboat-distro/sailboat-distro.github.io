@@ -1,6 +1,8 @@
 /* Sailboat — mail sender.
- * Preferred transport: Resend HTTPS API (RESEND_API_KEY).
- * Fallback transport: tiny SMTP client (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS).
+ * Main transport: Brevo SMTP relay (SMTP_HOST=smtp-relay.brevo.com, SMTP_PORT=587,
+ * STARTTLS, SMTP_USER=Brevo account login email, SMTP_PASS=Brevo SMTP key).
+ * Optional extra: Resend HTTPS API (RESEND_API_KEY), used first when it is set.
+ * Order: Resend key if set, else Brevo SMTP, else skip and log.
  * Sender address: MAIL_FROM (default hello@sailboat.us.ci).
  * When no transport is configured, mail is skipped and logged. Mail never throws.
  */
@@ -9,12 +11,14 @@ const net = require("net");
 const tls = require("tls");
 
 const DEFAULT_FROM = "hello@sailboat.us.ci";
+const DEFAULT_SMTP_HOST = "smtp-relay.brevo.com";
+const DEFAULT_SMTP_PORT = 587;
 const RESEND_URL = "https://api.resend.com/emails";
 
 function config() {
   const resendKey = String(process.env.RESEND_API_KEY || "").trim();
-  const host = String(process.env.SMTP_HOST || "").trim();
-  const port = Number(process.env.SMTP_PORT) || 587;
+  const host = String(process.env.SMTP_HOST || "").trim() || DEFAULT_SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT) || DEFAULT_SMTP_PORT;
   const user = String(process.env.SMTP_USER || "").trim();
   const pass = String(process.env.SMTP_PASS || "");
   const from = String(process.env.MAIL_FROM || "").trim() || DEFAULT_FROM;
@@ -195,7 +199,7 @@ async function send(options) {
       return { ok: true, via: "resend" };
     }
     await smtpSend(cfg, to, subject, text, html);
-    console.log("[mail] sent via SMTP: " + subject + " -> " + to);
+    console.log("[mail] sent via SMTP (" + cfg.host + ":" + cfg.port + "): " + subject + " -> " + to);
     return { ok: true, via: "smtp" };
   } catch (e) {
     console.error("[mail] failed: " + subject + " -> " + to + ": " + (e && e.message || e));
@@ -203,4 +207,4 @@ async function send(options) {
   }
 }
 
-module.exports = { send: send, config: config, buildMessage: buildMessage, DEFAULT_FROM: DEFAULT_FROM };
+module.exports = { send: send, config: config, buildMessage: buildMessage, DEFAULT_FROM: DEFAULT_FROM, DEFAULT_SMTP_HOST: DEFAULT_SMTP_HOST, DEFAULT_SMTP_PORT: DEFAULT_SMTP_PORT };

@@ -19,7 +19,7 @@ The front end sets the API base in `assets/js/config.js`: every host (including 
 | `server/plans.js` | Plan requests: artist upgrade requests, staff queue and activation (`/admin/plans/`). |
 | `server/finance.js` | Payout requests and balances from monthly `release_earnings`, plus staff payout and earnings routes. |
 | `server/presaves.js` | Smart link pre-saves: public email save and owner pre-save count. |
-| `server/mail.js` | Mail sender. Sends with the Resend HTTPS API when `RESEND_API_KEY` is set, else falls back to the small SMTP client. Skips and logs when no transport is set. Never throws. |
+| `server/mail.js` | Mail sender. Main path: Brevo SMTP relay with STARTTLS on 587. Optional extra: Resend HTTPS API when `RESEND_API_KEY` is set (used first). With no transport set, mail is skipped and logged. Never throws. |
 | `server/email.js` | Shared branded HTML email layout (white, ink black, red accent, `sailboat` logo text, plain-text fallback, one main button, support footer) and builders for welcome, plan limit nudge, plan request, plan approved and reward emails. |
 | `server/rewards.js` | Account rewards: free plan upgrade, bonus month or discount code. Handles plan expiry (drops back to the earlier plan), the 7-day plan limit nudge and staff reward routes. |
 | `assets/js/media-check.js` | Browser checks for cover art and WAV/FLAC/MP3 audio files in the release wizard. |
@@ -50,12 +50,12 @@ The front end sets the API base in `assets/js/config.js`: every host (including 
 | `NEON_STORAGE_REGION` | no | S3 region, default `us-east-1`. |
 | `NEON_STORAGE_PUBLIC_URL` | no | Public base URL for the `covers/` prefix (CDN or public bucket). If unset, covers are served through `GET /api/files/cover?key=`. |
 | `STORAGE_DIR` | no | Local disk fallback folder, default `server/.data/storage`. Used when `NEON_STORAGE_*` is empty. |
-| `RESEND_API_KEY` | for email | Resend API key. When set, all email sends through the Resend HTTPS API. Leave empty to use SMTP instead. |
-| `MAIL_FROM` | no | Sender address for Resend and SMTP. Default and recommended value: `hello@sailboat.us.ci`. |
-| `SMTP_HOST` | no | SMTP server host, used only when `RESEND_API_KEY` is empty. If `SMTP_HOST`, `SMTP_USER` or `SMTP_PASS` is missing, email is skipped and logged. |
+| `SMTP_HOST` | for email | Brevo SMTP relay host. Default `smtp-relay.brevo.com`. |
 | `SMTP_PORT` | no | SMTP port. Default `587` (STARTTLS). Port `465` uses TLS. |
-| `SMTP_USER` | no | SMTP login name. |
-| `SMTP_PASS` | no | SMTP password or API key. |
+| `SMTP_USER` | for email | Brevo account login email (the login you use at Brevo). |
+| `SMTP_PASS` | for email | Brevo SMTP key (create one in Brevo under SMTP & API). |
+| `MAIL_FROM` | no | Sender address. Default and recommended value: `hello@sailboat.us.ci`. This address must be an allowed sender in Brevo. |
+| `RESEND_API_KEY` | optional | Optional Resend API key. When set, email sends through the Resend HTTPS API first, before Brevo SMTP. Leave empty to use Brevo SMTP. |
 
 Copy `.env.example` to `.env` for local development. `.env` is ignored by git.
 
@@ -74,7 +74,7 @@ Copy `.env.example` to `.env` for local development. `.env` is ignored by git.
 
    The repo has a `package-lock.json`, a `build` script that is a no-op (exit 0) and a `start` script (`node server/index.js`). So `npm install --omit=dev`, `npm ci`, `npm run build` and `npm start` all succeed. If the Render service already exists, open **Settings → Build & Deploy** and set the build command to `npm install --omit=dev` and the start command to `npm start`.
 
-   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `CORS_ORIGINS=https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io,https://cyntron-records.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them). For email notices add `RESEND_API_KEY` and set `MAIL_FROM=hello@sailboat.us.ci`. Without `RESEND_API_KEY`, the server uses `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` and optional `SMTP_PORT` (default `587`) as a fallback. With neither set, mail is skipped and logged and requests still work. For the Cyntron Records label ops ingest add `INGEST_API_KEY` (a long random string); the label ops site must send the same value in the `X-API-Key` header.
+   Render needs these environment variables (**Environment** tab): `DATABASE_URL` (Neon pooled connection string), `CORS_ORIGINS=https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io,https://cyntron-records.github.io`, and `NEON_STORAGE_ENDPOINT`, `NEON_STORAGE_BUCKET`, `NEON_STORAGE_KEY`, `NEON_STORAGE_SECRET` (plus `NEON_STORAGE_REGION` and `NEON_STORAGE_PUBLIC_URL` if you use them). For email notices set `SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=587`, `SMTP_USER` (Brevo account login email), `SMTP_PASS` (Brevo SMTP key) and `MAIL_FROM=hello@sailboat.us.ci`. The Brevo domain authentication is already handled in SpaceMedia, so no new DNS records are needed for now. `RESEND_API_KEY` is optional and is used first when set. With no transport set, mail is skipped and logged and requests still work. For the Cyntron Records label ops ingest add `INGEST_API_KEY` (a long random string); the label ops site must send the same value in the `X-API-Key` header.
 4. When Render asks for the `DATABASE_URL` environment variable, paste the Neon pooled connection string. Remove the old `SEED_DEMO` variable if it is still set.
 5. **Deploy**. When the deploy is live, open the service URL. `/api/health` should show `{"ok":true,"db":"up"}`.
 
@@ -249,7 +249,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 - Release lifecycle: **draft → in review → approved → live**, with **changes requested** (the artist sees the staff note, edits and resubmits) and **taken down** (artist can relist; relist goes back to in review for staff). Staff set statuses on `/admin/release/`; each change is saved in history and emails/notifies the artist. Artists cannot approve their own releases.
 - Store delivery is manual: staff deliver in the store dashboard and set per-store status on `/admin/release/`. The site does not claim automatic delivery.
 - The public smart link page reads releases by slug from the database. Drafts, releases in review and releases with changes requested are hidden. Releases in review with a future date show a pre-save page with an email form and countdown. Taken-down releases show a "no longer available" message.
-- Email notices are sent for release submitted, approved, live, changes requested, takedown and relist, for plan requests and plan activation, for signup (welcome email), for a paid payout, for plan limit nudges and for staff account rewards. Resend sends them when `RESEND_API_KEY` is set; SMTP is the fallback. With neither set, the server logs `[mail] skipped` and continues normally.
+- Email notices are sent for release submitted, approved, live, changes requested, takedown and relist, for plan requests and plan activation, for signup (welcome email), for a paid payout, for plan limit nudges and for staff account rewards. Order: Resend HTTPS API when `RESEND_API_KEY` is set, else Brevo SMTP (STARTTLS on 587), else the server logs `[mail] skipped` and continues normally.
 - New account emails use the shared branded layout in `server/email.js` (white, ink black, red accent, `sailboat` logo text, plain-text fallback, one main button, footer with `hello@sailboat.us.ci` and a reason line). Every link uses `SITE_URL`.
 - Plan limit nudge: when a Free or Basic artist hits the track or release limit on submit, the server sends one nudge email that names the limit, shows the next plan up with its price and what it adds, and links to `/dashboard/profile/`. It sends at most one nudge per account in 7 days. A manual **Send upgrade offer** button on `/admin/accounts/` sends the same email to one artist by hand.
 - Account rewards on `/admin/accounts/`: **Grant reward** can give a free plan upgrade for 1 month, 3 months, 6 months or 1 year, a bonus month on the current paid plan, or a discount code text for the next plan. The account row shows the reward and its end date. The artist gets an email with a dashboard button. When the gift ends, the account drops back to the plan it had before the gift (Free if none).
@@ -265,7 +265,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 5. **Connect payments and payouts** (checkout, provider, tax details) and store tax/payout details securely. Until real sales reports arrive, enter monthly artist earnings by hand or CSV on `/admin/earnings/`; balances and payout checks use those figures.
 6. **Add `https://sailboat.us.ci` to `CORS_ORIGINS`** (and `SITE_URL=https://sailboat.us.ci`) on Render, and add a Neon storage bucket CORS rule for `https://sailboat.us.ci` so browser uploads work on the custom domain.
 7. **Set the Discord webhook** at `/admin/` so staff alerts send, then press **Send test message**.
-8. **Set email on Render**: add `RESEND_API_KEY` and set `MAIL_FROM=hello@sailboat.us.ci` so notices, welcome emails, plan nudges and reward emails send. The sender domain must be verified in Resend. Without `RESEND_API_KEY`, add the `SMTP_*` variables as a fallback. With neither, email is skipped and logged.
+8. **Set email on Render**: add the Brevo SMTP variables `SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=587`, `SMTP_USER` (Brevo account login email), `SMTP_PASS` (Brevo SMTP key) and `MAIL_FROM=hello@sailboat.us.ci` so notices, welcome emails, plan nudges and reward emails send. Brevo domain authentication is already handled in SpaceMedia; no new DNS is needed for now. The sender address must be an allowed sender in Brevo. `RESEND_API_KEY` is optional and is used first when set. With no transport, email is skipped and logged.
 9. **Add rate limiting and password reset / email verification** before public launch; the site has neither yet.
 10. **Update the legal pages** with the real company details and a lawyer's review before going live.
 11. **Check contact details**: the support email is `hello@sailboat.us.ci` in `config.js` and `MAIL_FROM`.
@@ -277,7 +277,7 @@ Change prices, limits or copy in `assets/js/config.js` (browser and server share
 - **Plan payments** are confirmed by staff; no card is charged on the site. Staff activate plans on `/admin/plans/`.
 - **Monthly earnings** are entered by staff (form or CSV); they are not pulled from store reports. Stream counts are not shown.
 - **Payouts** are requests that staff mark `paid` or `rejected` on `/admin/payouts/`; no payment provider sends money automatically.
-- **Email and Discord** need `RESEND_API_KEY` (or `SMTP_*` as a fallback) and a saved Discord webhook. Without them, messages are logged and skipped.
+- **Email and Discord** need the Brevo `SMTP_*` variables (or the optional `RESEND_API_KEY`) and a saved Discord webhook. Without them, messages are logged and skipped.
 - **Uploads** need `NEON_STORAGE_*` on Render; without them files go to temporary disk and are lost on redeploy.
 - **Plan features that exist only as data:** multiple artist profiles, team seats, playlist pitching help and the dedicated support line. The API uses the same session cookie as the site; `/docs/api/` documents every endpoint.
 - **No password reset or email verification yet.** Passwords use `scrypt`; session tokens are stored hashed.
