@@ -119,6 +119,17 @@
         </div>
         <p class="hint" style="margin:-8px 0 24px">These four routes need no cookie and no login. Responses are cached for 60 seconds (<code>Cache-Control: public, max-age=60</code>). CORS allows <code>https://cyntron-records.github.io</code> on preflight and on responses. Drafts, releases in review, taken-down releases and internal data are never returned.</p>
 
+        <h3 style="margin:0 0 12px;font-size:1.15rem">Label ops ingest (server to server)</h3>
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>POST</code></td><td><code>/api/ingest/releases</code></td><td>Create or update a <strong>draft</strong> release in the Softmap account (<code>softmapyt@gmail.com</code>, Label+). Header: <code>X-API-Key: &lt;INGEST_API_KEY&gt;</code>. No cookie and no CORS. Body: <code>externalId</code>, <code>title</code>, <code>artist</code> (required), <code>label</code>, <code>genre</code>, <code>releaseDate</code> (<code>YYYY-MM-DD</code>), <code>tracks: [{ title }]</code>, <code>coverUrl</code>, <code>audioUrl</code>, <code>notes</code>. Returns <code>201</code> with <code>{ id, status: "draft", warnings }</code>. A repeated <code>externalId</code> updates the draft and returns <code>200</code> with the same <code>id</code>; a release that is no longer a draft is not changed. <code>503</code> when <code>INGEST_API_KEY</code> is not set; <code>401</code> for a missing or wrong key.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint" style="margin:-8px 0 24px">The ingest route stores <code>externalId</code>, <code>audioUrl</code> and distributor <code>Cyntron Label Ops</code> on the release, and tries to copy <code>coverUrl</code> as the cover. If the copy fails, the cover stays empty and the reason is listed in <code>warnings</code>. It never submits the release for review and never makes it live; plan rules still apply when the account submits it later.</p>
+
         <h3 style="margin:0 0 12px;font-size:1.15rem">Account</h3>
         <div class="table-wrap" style="margin-bottom:24px">
           <table class="table">
@@ -246,6 +257,30 @@ const stats = await fetch(
             <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-public">Copy</button></div>
             <p class="hint" style="margin-top:10px">The API allows <code>https://cyntron-records.github.io</code> in CORS on all four routes, so the browser calls work without a cookie or a preflight error. Responses are cached for 60 seconds.</p>
           </div>
+        </div>
+        <div style="margin-top:24px">
+          <div class="panel-head"><h2 class="panel-title">Ingest a draft from Cyntron Label Ops</h2></div>
+<pre class="code-block" id="ex-ingest">curl -X POST https://sailboat-distro-backend-api.onrender.com/api/ingest/releases \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: $INGEST_API_KEY" \
+  -d '{
+    "externalId": "cyn_1042",
+    "title": "Harbour Lights",
+    "artist": "Tide & Ember",
+    "label": "Cyntron Records",
+    "genre": "Indie Pop",
+    "releaseDate": "2027-06-01",
+    "tracks": [{ "title": "Harbour Lights" }],
+    "coverUrl": "https://example.com/cover.jpg",
+    "audioUrl": "https://example.com/master.wav",
+    "notes": "Sent from the Cyntron label ops form."
+  }' \
+  https://sailboat-distro-backend-api.onrender.com/api/ingest/releases
+
+# Response 201
+# { "id": "rel_...", "status": "draft", "warnings": [] }</pre>
+          <div class="promo-cta"><button type="button" class="btn" data-copy="#ex-ingest">Copy</button></div>
+          <p class="hint" style="margin-top:10px">Send the same <code>externalId</code> again to update the draft; the response is <code>200</code> with the same <code>id</code>. A missing or wrong <code>X-API-Key</code> returns <code>401</code>. If <code>INGEST_API_KEY</code> is not set on Render, the route returns <code>503</code>. The release stays a draft in the Softmap account and is never submitted or set live by this route.</p>
         </div>
       </div>
     </section>

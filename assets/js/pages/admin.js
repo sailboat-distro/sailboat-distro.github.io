@@ -23,7 +23,7 @@
       if (state.status && r.status !== state.status) return false;
       if (state.plan && r.plan !== state.plan) return false;
       if (q) {
-        const hay = [r.title, r.artist, r.accountName, r.accountEmail].join(" ").toLowerCase();
+        const hay = [r.title, r.artist, r.accountName, r.accountEmail, r.distributor, r.externalId].join(" ").toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -56,7 +56,7 @@
         return '<tr data-href="' + UI.esc(href) + '">' +
           '<td><span class="cell-main">' + UI.esc(r.accountName || "—") + '</span><span class="cell-sub">' + UI.esc(r.accountEmail || "") + "</span></td>" +
           "<td>" + UI.esc(r.artist || "—") + "</td>" +
-          '<td><a class="rel-link" href="' + UI.esc(href) + '">' + UI.esc(r.title || "Untitled") + "</a></td>" +
+          '<td><a class="rel-link" href="' + UI.esc(href) + '">' + UI.esc(r.title || "Untitled") + "</a>" + (r.distributor ? '<span class="cell-sub">' + UI.esc(r.distributor) + (r.externalId ? " · " + UI.esc(r.externalId) : "") + "</span>" : "") + "</td>" +
           "<td>" + UI.esc(r.format || "—") + "</td>" +
           "<td>" + UI.esc(String(r.trackCount)) + "</td>" +
           '<td class="wrap">' + UI.esc(r.labelName || "—") + "</td>" +

@@ -80,6 +80,7 @@ const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, 
 const Presaves = require("./presaves.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser });
 const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL, todayISO: todayISO, plans: Plans });
 const Promo = require("./promo.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL });
+const Ingest = require("./ingest.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, nowISO: nowISO, uniqueSlug: uniqueSlug, saveReleaseRow: saveReleaseRow, Storage: Storage });
 
 /* ------------------------------- helpers -------------------------------- */
 
@@ -444,6 +445,11 @@ async function handleSaveRelease(req, res) {
   doc.takenDownAt = "";
   doc.reviewNote = existing ? String(existing.data.reviewNote || "") : "";
   doc.reviewAt = existing ? String(existing.data.reviewAt || "") : "";
+  // Keep origin fields from an ingested draft when the account or staff save it.
+  doc.externalId = existing ? String(existing.data.externalId || "") : "";
+  doc.audioUrl = existing ? String(existing.data.audioUrl || "") : "";
+  doc.distributor = existing ? String(existing.data.distributor || "") : "";
+  doc.notes = existing ? String(existing.data.notes || "") : "";
   doc.slug = existing ? existing.slug : await uniqueSlug(doc.artist, doc.title, doc.id);
 
   if (status === "in_review") {
@@ -899,6 +905,7 @@ async function handleApi(req, res, url) {
       return sendJson(res, 503, { ok: false, db: "down", error: "Database is not reachable." });
     }
   }
+  if (await Ingest.handle(req, res, p, method)) return;
   if (method === "GET" && p === "/api/bootstrap") return handleBootstrap(req, res);
   if (await Plans.handle(req, res, p, method)) return;
   if (method === "POST" && p === "/api/auth/signup") return handleSignup(req, res);

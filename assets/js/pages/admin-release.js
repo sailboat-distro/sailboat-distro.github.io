@@ -114,6 +114,13 @@
 
           '<section class="detail-section"><h2>Stores &amp; delivery (' + stores.length + ")</h2>" + storeRows + "</section>" +
 
+          ((rel.distributor || rel.externalId || rel.audioUrl || rel.notes) ? '<section class="detail-section"><h2>Source</h2><div class="info-grid">' +
+            (rel.distributor ? cell("Distributor", UI.esc(rel.distributor)) : "") +
+            (rel.externalId ? cell("External ID", '<span class="mono">' + UI.esc(rel.externalId) + "</span>") : "") +
+            (rel.audioUrl ? cell("Source audio URL", /^https?:\/\//i.test(String(rel.audioUrl)) ? '<a href="' + UI.esc(rel.audioUrl) + '" target="_blank" rel="noopener">' + UI.esc(rel.audioUrl) + "</a>" : UI.esc(rel.audioUrl), true) : "") +
+            (rel.notes ? cell("Ingest notes", UI.esc(rel.notes), true) : "") +
+          "</div></section>" : "") +
+
           '<section class="detail-section"><h2>Internal notes</h2>' +
             '<label class="field"><span>Only staff can see these notes.</span>' +
               '<textarea class="textarea" id="admin-notes" maxlength="10000" placeholder="Notes for the team, e.g. catalog number, delivery issues, store replies.">' + UI.esc(adm.notes || "") + "</textarea>" +

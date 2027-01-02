@@ -70,7 +70,9 @@ function adminReleaseSummary(row) {
     createdAt: isoOrEmpty(row.created_at),
     submittedAt: isoOrEmpty(row.submitted_at),
     liveAt: isoOrEmpty(row.live_at),
-    updatedAt: isoOrEmpty(row.admin_updated_at)
+    updatedAt: isoOrEmpty(row.admin_updated_at),
+    distributor: String(data.distributor || ""),
+    externalId: String(data.externalId || "")
   };
 }
 async function staffUser(req) {

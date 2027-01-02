@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS releases (
 );
 CREATE INDEX IF NOT EXISTS releases_user_idx ON releases(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS releases_submitted_idx ON releases(user_id, submitted_at) WHERE submitted_at IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS releases_user_external_id ON releases(user_id, (data->>'externalId')) WHERE COALESCE(data->>'externalId', '') <> '';
 
 CREATE TABLE IF NOT EXISTS payouts (
   id text PRIMARY KEY,

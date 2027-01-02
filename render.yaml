@@ -18,6 +18,9 @@ services:
         value: https://sailboat.us.ci,https://www.sailboat.us.ci,https://sailboat-distro.github.io,https://www.sailboat-distro.github.io,https://cyntron-records.github.io
       - key: SITE_URL
         value: https://sailboat.us.ci
+      # Shared secret for POST /api/ingest/releases (Cyntron Records label ops). Empty means the route returns 503.
+      - key: INGEST_API_KEY
+        sync: false
       # Neon Object Storage (S3-compatible). Leave empty to fall back to Render's temporary disk (not for production).
       - key: NEON_STORAGE_ENDPOINT
         sync: false
