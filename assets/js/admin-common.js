@@ -26,7 +26,7 @@ window.SBAdmin = (function () {
   function renderNav(active) {
     const host = document.getElementById("admin-nav");
     if (!host) return;
-    const items = [["releases", "Releases", "admin/"], ["promo", "Promo", "admin/promo/"], ["payouts", "Payouts", "admin/payouts/"], ["earnings", "Earnings", "admin/earnings/"], ["plans", "Plans", "admin/plans/"], ["accounts", "Accounts", "admin/accounts/"]];
+    const items = [["releases", "Releases", "admin/"], ["email", "Email", "admin/email/"], ["promo", "Promo", "admin/promo/"], ["payouts", "Payouts", "admin/payouts/"], ["earnings", "Earnings", "admin/earnings/"], ["plans", "Plans", "admin/plans/"], ["accounts", "Accounts", "admin/accounts/"]];
     host.innerHTML = '<div class="dash-nav"><div class="container"><nav class="dash-nav-inner" aria-label="Admin">' +
       items.map(function (i) {
         return '<a href="' + UI.url(i[2]) + '"' + (active === i[0] ? ' class="is-active" aria-current="page"' : "") + ">" + i[1] + "</a>";

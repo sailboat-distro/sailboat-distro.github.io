@@ -78,6 +78,7 @@ const Discord = require("./discord.js")({ pool: pool, readBody: readBody, sendJs
 const Plans = require("./plans.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, mail: Mail, email: Email, discord: Discord, siteUrl: SITE_URL });
 const Billing = require("./billing.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, userFromRow: userFromRow, plans: Plans });
 const Rewards = require("./rewards.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, email: Email, siteUrl: SITE_URL });
+const EmailAdmin = require("./email-admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, email: Email, siteUrl: SITE_URL });
 const Admin = require("./admin.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, expirePlans: Rewards.expireDuePlans, siteUrl: SITE_URL });
 const Presaves = require("./presaves.js")({ pool: pool, uid: uid, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser });
 const Finance = require("./finance.js")({ pool: pool, uid: uid, round2: round2, readBody: readBody, sendJson: sendJson, fail: fail, sessionUser: sessionUser, mail: Mail, discord: Discord, siteUrl: SITE_URL, todayISO: todayISO, plans: Plans });
@@ -926,6 +927,7 @@ async function handleApi(req, res, url) {
   if (await Discord.handle(req, res, p, method)) return;
   if (await Billing.handle(req, res, p, method)) return;
   if (await Rewards.handle(req, res, p, method)) return;
+  if (await EmailAdmin.handle(req, res, p, method)) return;
   if (await Admin.handle(req, res, p, method)) return;
   if (method === "GET" && p === "/api/public/release") return handlePublicRelease(req, res, url.searchParams);
   if (method === "GET" && p === "/api/public/catalogue") return handlePublicCatalogue(req, res, url.searchParams);

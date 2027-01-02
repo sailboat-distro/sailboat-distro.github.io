@@ -100,10 +100,11 @@ function renderEmail(opts) {
   const button = opts.button && opts.button.label && opts.button.url ? { label: String(opts.button.label), url: safeUrl(opts.button.url) } : null;
   const secondary = opts.secondary && opts.secondary.label && opts.secondary.url ? { label: String(opts.secondary.label), url: safeUrl(opts.secondary.url) } : null;
   const reason = String(opts.reason || "You get this email because you have a sailboat account.");
-  const preheader = String(opts.preheader || paragraphs[0] || heading);
+  const preheader = String(opts.preheader || paragraphs[0] || heading).replace(/[\r\n]+/g, " ");
 
+  // Paragraph text is escaped first, then line breaks become <br>. HTML is never accepted.
   const parasHtml = paragraphs.map(function (p) {
-    return '<p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#333333;">' + esc(p) + "</p>";
+    return '<p style="margin:0 0 12px 0;font-size:15px;line-height:1.6;color:#333333;">' + esc(p).replace(/\r\n?|\n/g, "<br>") + "</p>";
   }).join("");
 
   let buttonsHtml = "";
@@ -254,6 +255,28 @@ function planLimitNudgeEmail(opts) {
   return { subject: "More room with the " + next.name + " plan", text: msg.text, html: msg.html };
 }
 
+// Staff custom email. The body is plain text: blank lines start a new paragraph
+// and single line breaks stay as line breaks. All text is escaped, never HTML.
+function customEmail(opts) {
+  opts = opts || {};
+  const site = siteBase(opts.siteUrl);
+  const subject = String(opts.subject || "").replace(/[\r\n]+/g, " ").trim();
+  const body = String(opts.body || "").replace(/\r\n?/g, "\n").replace(/\u0000/g, "").trim();
+  const paragraphs = body.split(/\n{2,}/).map(function (p) { return p.trim(); }).filter(function (p) { return p !== ""; });
+  const buttonText = String(opts.buttonText || "").replace(/[\r\n]+/g, " ").trim();
+  const rawUrl = String(opts.buttonUrl || "").trim();
+  const buttonUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : site + "/dashboard/";
+  const msg = renderEmail({
+    siteUrl: opts.siteUrl,
+    preheader: String(opts.preheader || "").replace(/[\r\n]+/g, " ").trim(),
+    heading: subject,
+    paragraphs: paragraphs.length ? paragraphs : [""],
+    button: buttonText ? { label: buttonText, url: buttonUrl } : null,
+    reason: "You get this email because you have a sailboat account."
+  });
+  return { subject: subject, text: msg.text, html: msg.html };
+}
+
 function rewardEmail(opts) {
   opts = opts || {};
   const site = siteBase(opts.siteUrl);
@@ -307,5 +330,6 @@ module.exports = {
   planRequestReceivedEmail: planRequestReceivedEmail,
   planApprovedEmail: planApprovedEmail,
   planLimitNudgeEmail: planLimitNudgeEmail,
-  rewardEmail: rewardEmail
+  rewardEmail: rewardEmail,
+  customEmail: customEmail
 };

@@ -187,3 +187,22 @@ CREATE TABLE IF NOT EXISTS account_rewards (
 );
 CREATE INDEX IF NOT EXISTS account_rewards_user_idx ON account_rewards(user_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS account_rewards_active_idx ON account_rewards(status, expires_at);
+
+-- Staff email sends from the Email tab: one row per send or test send.
+CREATE TABLE IF NOT EXISTS email_log (
+  id text PRIMARY KEY,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  staff_id text NOT NULL DEFAULT '',
+  staff_name text NOT NULL DEFAULT '',
+  staff_email text NOT NULL DEFAULT '',
+  subject text NOT NULL DEFAULT '',
+  recipient_count integer NOT NULL DEFAULT 0,
+  mode text NOT NULL DEFAULT 'custom',
+  template text NOT NULL DEFAULT '',
+  is_test boolean NOT NULL DEFAULT false,
+  recipients jsonb NOT NULL DEFAULT '[]'::jsonb,
+  sent_count integer NOT NULL DEFAULT 0,
+  failed_count integer NOT NULL DEFAULT 0,
+  skipped_count integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS email_log_created_idx ON email_log(created_at DESC, id DESC);
